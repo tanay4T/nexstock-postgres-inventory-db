@@ -541,7 +541,10 @@ def main() -> None:
             ) as cp:
                 for idx in range(1, num_products + 1):
                     leaf = leaves[(idx - 1) % len(leaves)]
-                    brand_id, brand_name = brands[(idx * 7 + rng.integers(0, 5)) % len(brands)]
+                    if idx in (1, 149):
+                        brand_id, brand_name = brands[0]  # Amul Milk
+                    else:
+                        brand_id, brand_name = brands[(idx * 7 + rng.integers(0, 5)) % len(brands)]
                     variant = PRODUCT_VARIANTS[(idx + idx // len(leaves)) % len(PRODUCT_VARIANTS)]
                     uom = leaf["uoms"][idx % len(leaf["uoms"])]
                     lo, hi = leaf["price_rng"]
@@ -552,7 +555,12 @@ def main() -> None:
                         selling = mrp
                     reorder_lvl = int(rng.integers(15, 65))
                     sku = f"NX-{idx:05d}"
-                    pname = f"{brand_name} {variant} {leaf['name']} {uom}"
+                    if idx == 1:
+                        pname = "Amul Taaza Fresh Milk 500ml"
+                    elif idx == 149:
+                        pname = "Amul Gold Milk 1L"
+                    else:
+                        pname = f"{brand_name} {variant} {leaf['name']} {uom}"
 
                     cp.write_row((sku, pname, leaf["category_id"], brand_id, uom, mrp, selling, reorder_lvl, True))
                     product_meta.append(
@@ -1247,6 +1255,79 @@ def main() -> None:
                    AND COALESCE(SUM(sl.quantity), 0) < p.reorder_level;
                 """
             )
+
+            # 13. Populate Phase 3 product bundles and search/JSONB metadata if schema columns exist
+            cur.execute("SELECT to_regclass('core.product_bundles') IS NOT NULL;")
+            if cur.fetchone()[0]:
+                cur.execute(
+                    """
+                    INSERT INTO core.product_bundles (bundle_id, component_id, quantity)
+                    VALUES
+                      (2901, 1, 2), (2901, 2, 1), (2901, 3, 1),
+                      (2902, 4, 1), (2902, 5, 2), (2902, 6, 1),
+                      (2903, 2901, 1), (2903, 7, 1), (2903, 8, 2),
+                      (2904, 2903, 1), (2904, 2902, 1), (2904, 9, 2),
+                      (2905, 10, 1), (2905, 11, 2), (2905, 12, 1),
+                      (2906, 13, 2), (2906, 14, 1), (2906, 15, 1),
+                      (2907, 16, 2), (2907, 17, 2), (2907, 18, 1),
+                      (2908, 19, 2), (2908, 20, 1),
+                      (2909, 21, 1), (2909, 22, 2),
+                      (2910, 23, 1), (2910, 24, 1), (2910, 25, 2)
+                    ON CONFLICT (bundle_id, component_id) DO NOTHING;
+                    """
+                )
+
+            cur.execute(
+                """
+                SELECT EXISTS (
+                  SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'core' AND table_name = 'products' AND column_name = 'attributes'
+                );
+                """
+            )
+            if cur.fetchone()[0]:
+                cur.execute(
+                    """
+                    UPDATE core.products p
+                    SET
+                      description = format(
+                        '%s by %s (%s). %s',
+                        c.name,
+                        b.name,
+                        p.unit_of_measure,
+                        CASE
+                          WHEN p.name ILIKE '%Organic%' THEN 'Certified organic daily essential.'
+                          WHEN c.name ILIKE '%Milk%' OR c.name ILIKE '%Dairy%' OR c.name ILIKE '%Paneer%' OR c.name ILIKE '%Butter%'
+                            THEN CASE WHEN p.product_id % 2 = 0 THEN 'Farm fresh unsalted dairy essential.' ELSE 'Rich salted classic dairy pack.' END
+                          ELSE 'Quick-commerce 10-minute delivery essential.'
+                        END
+                      ),
+                      attributes = jsonb_build_object(
+                        'pack_size', p.unit_of_measure,
+                        'veg', NOT (c.name ILIKE '%Eggs%' OR c.name ILIKE '%Dog Food%' OR c.name ILIKE '%Cat Food%'),
+                        'organic', (p.name ILIKE '%Organic%'),
+                        'allergens', CASE
+                          WHEN c.name ILIKE '%Milk%' OR c.name ILIKE '%Curd%' OR c.name ILIKE '%Paneer%' OR c.name ILIKE '%Cheese%' OR c.name ILIKE '%Butter%'
+                            THEN '["milk"]'::jsonb
+                          WHEN c.name ILIKE '%Bread%' OR c.name ILIKE '%Biscuits%' OR c.name ILIKE '%Atta%' OR c.name ILIKE '%Noodles%'
+                            THEN '["gluten"]'::jsonb
+                          WHEN c.name ILIKE '%Almonds%' OR c.name ILIKE '%Peanut%'
+                            THEN '["nuts"]'::jsonb
+                          ELSE '[]'::jsonb
+                        END
+                      ),
+                      tags = ARRAY_REMOVE(ARRAY[
+                        lower(split_part(c.name, ' - ', 1)),
+                        CASE WHEN c.is_returnable THEN 'returnable' ELSE 'perishable' END,
+                        CASE WHEN p.name ILIKE '%Organic%' THEN 'organic' ELSE NULL END,
+                        CASE WHEN c.name ILIKE '%Milk%' OR c.name ILIKE '%Bread%' OR c.name ILIKE '%Eggs%' THEN 'breakfast' ELSE NULL END,
+                        CASE WHEN c.name ILIKE '%Milk%' OR c.name ILIKE '%Curd%' OR c.name ILIKE '%Paneer%' OR c.name ILIKE '%Butter%' THEN 'dairy' ELSE NULL END
+                      ], NULL)
+                    FROM core.categories c, core.brands b
+                    WHERE p.category_id = c.category_id
+                      AND p.brand_id    = b.brand_id;
+                    """
+                )
 
             # Update planner statistics
             print("Running ANALYZE...")

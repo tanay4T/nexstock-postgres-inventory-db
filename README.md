@@ -76,25 +76,31 @@ nexstock-postgres-inventory-db/
 
 | Group | Tables |
 | --- | --- |
-| Catalogue | `categories`, `brands`, `products`, `product_prices` |
+| Catalogue | `categories`, `brands`, `products`, `product_prices`, `product_bundles` |
 | Supply | `suppliers`, `supplier_products`, `purchase_orders`, `purchase_order_items`, `grns`, `grn_items` |
 | Locations | `warehouses`, `stock_levels` |
 | Inventory | `batches`, `stock_movements`, `stock_transfers`, `stock_transfer_items`, `wastage_records`, `reorder_alerts` |
 | Sales | `customers`, `addresses`, `orders`, `order_items`, `payments`, `returns`, `return_items` |
 | Operations | `employees`, `delivery_riders` |
-| System | `audit_log`, `etl_run_log`, `rejected_rows` |
+| System | `audit_log`, `change_log`, `order_failures`, `etl_run_log`, `rejected_rows` |
 
-## Target & verified data volume (`v0.1`)
+## Target & verified data volume (`v0.2`)
 
-| Table | Target | Loaded (`v0.1`) |
+| Table | Target | Loaded (`v0.2`) |
 | --- | --- | --- |
 | `products` | 3,000 | 3,000 |
 | `warehouses` | 1 central + 20 dark stores | 21 (1 + 20) |
 | `customers` | 50,000 | 50,000 |
 | `orders` | 150,000 | 150,000 |
-| `order_items` | ~450,000 | 441,454 |
+| `order_items` | ~450,000 | 441,629 |
 | **`stock_movements`** | **~1,000,000** (partitioned by month) | **1,000,000** |
 | `purchase_orders` & `purchase_order_items` | ~20,000 | 13,716 (1,716 + 12,000) |
+
+## Phase 3 highlights (`v0.2`)
+
+- **Materialized view speedup:** Monthly revenue rollup drops from **460.67 ms** (base `orders` + `order_items` hash join & disk sort) to **4.27 ms** on `analytics.mv_daily_sales` (**~108x faster**). See [docs/benchmarks.md](docs/benchmarks.md).
+- **Hybrid product search (`core.search_products`):** Combines weighted `tsvector` + `websearch_to_tsquery` (`'amul milk'`, `'dairy -salted'`) with `pg_trgm` fuzzy matching (`'amull mik'`).
+- **Automated workflows:** `create_purchase_order` → `receive_goods` (5% tolerance check) → `place_order` / `try_place_order` (atomic FEFO + 2-day expiry exclusion) → `process_return`, synchronized via ledger triggers and `audit.change_log`.
 
 ## Key business rules
 
@@ -112,8 +118,8 @@ Full list: [docs/01_requirements.md](docs/01_requirements.md)
 
 - [x] Normalized design (UNF to BCNF) with documented decisions
 - [ ] Partitioned 1M-row transaction table with proven partition pruning
-- [ ] 75+ documented queries (joins, CTEs, recursive CTEs, window functions, ROLLUP/CUBE)
-- [ ] Views, materialized views, functions, procedures, triggers
+- [x] 75+ documented queries (joins, CTEs, recursive CTEs, window functions, ROLLUP/CUBE)
+- [x] Views, materialized views, functions, procedures, triggers
 - [ ] ACID transactions and concurrency demos (isolation levels, locks, deadlock)
 - [ ] Index strategy with before/after `EXPLAIN ANALYZE` benchmarks
 - [ ] Idempotent ETL with rejects table and run log
@@ -129,7 +135,7 @@ Full list: [docs/01_requirements.md](docs/01_requirements.md)
 | --- | --- | --- |
 | 1. Design | 1–3 | Done |
 | 2. Build | 4–8 | Done (`v0.1` — 1M rows, queries 1–40) |
-| 3. Advanced SQL | 9–15 | Not started |
+| 3. Advanced SQL | 9–15 | Done (`v0.2` — automation, E2E workflow, queries 41–75) |
 | 4. Performance and concurrency | 16–20 | Not started |
 | 5. Data engineering and security | 21–26 | Not started |
 | 6. Testing and finalization | 27–30 | Not started |
@@ -154,7 +160,10 @@ The query library is organised around 20 business questions, for example:
 - [Architecture Decision Records (ADRs)](docs/05_adrs.md)
 - [DML, DCL, Joins & Subqueries (Q01–Q25)](sql/queries/01_dml_dcl_joins.sql)
 - [Aggregations, Filtering & OLAP (Q26–Q40)](sql/queries/02_aggregation_olap.sql)
-- Benchmark report (coming soon)
+- [CTEs, Recursive CTEs & BOM (Q41–Q48)](sql/queries/03_ctes_recursive_bom.sql)
+- [Window Functions & ABC Pareto (Q49–Q60)](sql/queries/04_window_functions.sql)
+- [Advanced Business & Executive Queries (Q61–Q75)](sql/queries/05_advanced_business_queries.sql)
+- [Benchmark report (MV speedup & search evidence)](docs/benchmarks.md)
 - Recovery runbook (coming soon)
 
 ## Lessons learned

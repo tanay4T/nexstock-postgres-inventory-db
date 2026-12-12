@@ -108,3 +108,37 @@ Short records capturing deliberate physical design and denormalization choices f
 - **Consequences:**
   - *Pros:* Monthly bounds (~83k rows/partition) give fast partition pruning, clean archival via `DETACH PARTITION`, and predictable B-tree index sizes.
   - *Cons:* PostgreSQL requires the partition key `moved_at` in the primary key; any query omitting `moved_at` scans all partitions.
+
+---
+
+## ADR-010: Derived `core.stock_levels` Cache Maintained Exclusively via Ledger Trigger
+
+- **Status:** Accepted (Phase 3)
+- **Context:** Keeping `core.stock_levels` synchronized manually in every routine (`place_order`, `receive_goods`, `process_return`, `write_off_expired`) creates two sources of truth that inevitably drift.
+- **Decision:** Only `core.apply_stock_movement()` (`AFTER INSERT ON core.stock_movements`) writes to `core.stock_levels`, paired with `core.block_negative_stock()` (`BEFORE INSERT`). Negative deltas (`quantity < 0`) execute a targeted `UPDATE` rather than `INSERT ... ON CONFLICT DO UPDATE` because PostgreSQL validates `CHECK (quantity >= 0)` on proposed `VALUES` tuples prior to conflict detection.
+- **Consequences:**
+  - *Pros:* Single source of truth (`stock_movements`), guaranteed ledger reconciliation, and clean transaction-safe negative stock errors (`SQLSTATE 23514`).
+  - *Cons:* Bulk loaders must disable or install triggers after initial `COPY` (see ADR-012).
+
+---
+
+## ADR-011: FEFO Batch Allocation in the Function Layer (`core.place_order`)
+
+- **Status:** Accepted (Phase 3)
+- **Context:** Business rules #8 and #9 require selling the earliest-expiring eligible batch (`expiry_date > CURRENT_DATE + 2`) and locking rows deterministically under concurrency.
+- **Decision:** Implement FEFO splitting and deterministic `ORDER BY product_id` row locking (`FOR UPDATE OF sl`) inside `core.place_order(...)` rather than inside an `order_items` trigger.
+- **Alternatives Considered:** Trigger on `order_items` to allocate batches automatically.
+- **Consequences:**
+  - *Pros:* One order line requesting 10 units can cleanly split across two batches (`4 + 6`) as two `order_items` + two `stock_movements` rows inside a single atomic transaction, with zero hidden trigger recursion.
+  - *Cons:* Callers must place orders through `core.place_order` / `core.try_place_order` rather than raw `INSERT INTO core.orders`.
+
+---
+
+## ADR-012: Trigger Build Order After Bulk Seed (`make build` -> `make seed` -> `make triggers`)
+
+- **Status:** Accepted (Phase 3)
+- **Context:** Phase 2's `seed_data.py` loads 1,000,000 `stock_movements` via `COPY` and computes `core.stock_levels` directly via `GROUP BY`. If `trg_stock_movements_sync_levels` is active during bulk loading, every row fires an extra row-level trigger and double-counts `stock_levels` (or blocks on `FOR UPDATE`).
+- **Decision:** Keep DDL (`sql/01_schema/`), post-load indexes (`sql/02_constraints/`), views (`sql/05_views/`), functions (`sql/03_functions/`), and triggers (`sql/04_triggers/`) in separate ordered phases so `seed_data.py` runs *before* secondary indexes and triggers are attached.
+- **Consequences:**
+  - *Pros:* Bulk seeding 1M rows completes in ~50s, secondary indexes build in a single sequential pass, and `stock_levels` reconciles 100% with the ledger on fresh-clone builds.
+  - *Cons:* Build scripts (`Makefile`, `scripts/run_phase3.ps1`) must strictly preserve this step ordering.

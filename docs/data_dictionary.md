@@ -18,6 +18,20 @@ Immutable row-level change history for critical inventory and pricing tables.
 | `changed_by` | `CHARACTER VARYING` | NO | `CURRENT_USER` |  |
 | `changed_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` |  |
 
+## `audit.change_log`
+
+Trigger-populated row change history for master and workflow tables (answers Q19).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `log_id` | `BIGINT` | NO | `—` | Surrogate primary key for change log entry. |
+| `table_name` | `TEXT` | NO | `—` | Schema-qualified table name (TG_TABLE_SCHEMA.TG_TABLE_NAME). |
+| `operation` | `TEXT` | NO | `—` | DML operation: INSERT, UPDATE, or DELETE. |
+| `old_data` | `JSONB` | YES | `—` | JSONB snapshot of row before UPDATE or DELETE. |
+| `new_data` | `JSONB` | YES | `—` | JSONB snapshot of row after INSERT or UPDATE. |
+| `changed_by` | `TEXT` | NO | `CURRENT_USER` | Database user executing the change. |
+| `changed_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when change was logged. |
+
 ## `audit.etl_run_log`
 
 Execution telemetry for idempotent ETL batches.
@@ -33,6 +47,19 @@ Execution telemetry for idempotent ETL batches.
 | `rows_rejected` | `INTEGER` | NO | `0` |  |
 | `started_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` |  |
 | `finished_at` | `TIMESTAMP WITH TIME ZONE` | YES | `—` |  |
+
+## `audit.order_failures`
+
+Captures order placement failures (e.g. out-of-stock exceptions) from core.try_place_order (answers Q17).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `failure_id` | `BIGINT` | NO | `—` | Surrogate primary key for order failure record. |
+| `customer_id` | `INTEGER` | NO | `—` | Customer attempting the order. |
+| `warehouse_id` | `INTEGER` | NO | `—` | Target dark store. |
+| `requested_items` | `JSONB` | NO | `—` | Requested JSONB items payload. |
+| `error_message` | `TEXT` | NO | `—` | Captured SQLERRM explaining why order failed. |
+| `failed_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp of failed attempt. |
 
 ## `audit.rejected_rows`
 
@@ -218,6 +245,16 @@ Payment attempts and settlements linked to customer orders.
 | `gateway_txn_id` | `CHARACTER VARYING` | YES | `—` | Unique external gateway transaction ID (NULL for COD pending). |
 | `paid_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp of payment event. |
 
+## `core.product_bundles`
+
+Bill of Materials mapping combo bundle SKUs to component SKUs (supports nested bundles).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `bundle_id` | `INTEGER` | NO | `—` | Parent bundle product SKU. |
+| `component_id` | `INTEGER` | NO | `—` | Child component SKU or sub-bundle SKU. |
+| `quantity` | `INTEGER` | NO | `—` | Units of component_id required per 1 unit of bundle_id. |
+
 ## `core.product_prices`
 
 SCD Type 2 historical selling prices and MRP per product.
@@ -250,6 +287,10 @@ Sellable SKUs stocked across NexStock warehouses and dark stores.
 | `is_active` | `BOOLEAN` | NO | `true` | Whether SKU is currently active for sale. |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when product was created. |
 | `updated_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp of last product attribute update. |
+| `description` | `TEXT` | YES | `—` | Rich product description indexed for full-text search. |
+| `attributes` | `JSONB` | NO | `'{}'::jsonb` | Structured JSONB pack metadata (pack_size, veg, organic, allergens). |
+| `tags` | `ARRAY` | NO | `'{}'::text[]` | Searchable marketing and dietary tags array. |
+| `search_vector` | `TSVECTOR` | YES | `—` | Generated weighted tsvector combining product name (A) and description (B). |
 
 ## `core.purchase_order_items`
 
@@ -406,6 +447,94 @@ Vendors supplying inventory to NexStock central warehouse.
 | `lead_time_days` | `SMALLINT` | NO | `2` | Contracted delivery lead time in days. |
 | `is_active` | `BOOLEAN` | NO | `true` | Whether supplier is active for new purchase orders. |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when supplier record was created. |
+
+## `core.v_active_stores`
+
+Updatable view of active facilities; WITH CHECK OPTION rejects inserting or updating is_active = FALSE.
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `warehouse_id` | `INTEGER` | YES | `—` |  |
+| `warehouse_code` | `CHARACTER VARYING` | YES | `—` |  |
+| `name` | `CHARACTER VARYING` | YES | `—` |  |
+| `warehouse_type` | `CHARACTER VARYING` | YES | `—` |  |
+| `city` | `CHARACTER VARYING` | YES | `—` |  |
+| `locality` | `CHARACTER VARYING` | YES | `—` |  |
+| `is_active` | `BOOLEAN` | YES | `—` |  |
+
+## `core.v_current_stock`
+
+Live total and available stock per warehouse and product summed across batches (Q1).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `warehouse_id` | `INTEGER` | YES | `—` |  |
+| `warehouse_code` | `CHARACTER VARYING` | YES | `—` |  |
+| `store_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `city` | `CHARACTER VARYING` | YES | `—` |  |
+| `product_id` | `INTEGER` | YES | `—` |  |
+| `sku` | `CHARACTER VARYING` | YES | `—` |  |
+| `product_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `total_quantity` | `BIGINT` | YES | `—` |  |
+| `reserved_quantity` | `BIGINT` | YES | `—` |  |
+| `available_quantity` | `BIGINT` | YES | `—` |  |
+
+## `core.v_expiring_batches`
+
+Stocked batches expiring within 7 days or already expired (Q3).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `warehouse_id` | `INTEGER` | YES | `—` |  |
+| `warehouse_code` | `CHARACTER VARYING` | YES | `—` |  |
+| `store_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `product_id` | `INTEGER` | YES | `—` |  |
+| `sku` | `CHARACTER VARYING` | YES | `—` |  |
+| `product_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `batch_id` | `INTEGER` | YES | `—` |  |
+| `batch_code` | `CHARACTER VARYING` | YES | `—` |  |
+| `expiry_date` | `DATE` | YES | `—` |  |
+| `days_until_expiry` | `INTEGER` | YES | `—` |  |
+| `units_on_hand` | `INTEGER` | YES | `—` |  |
+| `cost_value_at_risk` | `NUMERIC` | YES | `—` |  |
+
+## `core.v_order_summary`
+
+Order header joined with customer, dark store, and item count summary.
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `order_id` | `BIGINT` | YES | `—` |  |
+| `order_number` | `CHARACTER VARYING` | YES | `—` |  |
+| `status` | `CHARACTER VARYING` | YES | `—` |  |
+| `placed_at` | `TIMESTAMP WITH TIME ZONE` | YES | `—` |  |
+| `delivered_at` | `TIMESTAMP WITH TIME ZONE` | YES | `—` |  |
+| `total_amount` | `NUMERIC` | YES | `—` |  |
+| `customer_id` | `INTEGER` | YES | `—` |  |
+| `customer_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `customer_phone` | `CHARACTER VARYING` | YES | `—` |  |
+| `warehouse_id` | `INTEGER` | YES | `—` |  |
+| `warehouse_code` | `CHARACTER VARYING` | YES | `—` |  |
+| `store_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `city` | `CHARACTER VARYING` | YES | `—` |  |
+| `line_count` | `BIGINT` | YES | `—` |  |
+| `total_units` | `BIGINT` | YES | `—` |  |
+
+## `core.v_reorder_alerts`
+
+Dark-store SKUs whose current available stock is strictly below reorder_level (Q2).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `warehouse_id` | `INTEGER` | YES | `—` |  |
+| `warehouse_code` | `CHARACTER VARYING` | YES | `—` |  |
+| `store_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `city` | `CHARACTER VARYING` | YES | `—` |  |
+| `product_id` | `INTEGER` | YES | `—` |  |
+| `sku` | `CHARACTER VARYING` | YES | `—` |  |
+| `product_name` | `CHARACTER VARYING` | YES | `—` |  |
+| `available_quantity` | `BIGINT` | YES | `—` |  |
+| `reorder_level` | `INTEGER` | YES | `—` |  |
 
 ## `core.warehouses`
 
