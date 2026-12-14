@@ -24,9 +24,12 @@ BEGIN
   VALUES ('__test_brand')
   RETURNING brand_id INTO v_brand_id;
 
-  INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price)
-  VALUES ('TEST-SKU-001', 'Test Milk 500ml', v_cat_id, v_brand_id, '500ml', 30.00, 28.00)
+  INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure)
+  VALUES ('TEST-SKU-001', 'Test Milk 500ml', v_cat_id, v_brand_id, '500ml')
   RETURNING product_id INTO v_prod_id;
+
+  INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
+  VALUES (v_prod_id, 28.00, 30.00, TIMESTAMPTZ '2026-01-01+00', TIMESTAMPTZ '2026-03-01+00', FALSE);
 
   INSERT INTO core.warehouses (warehouse_code, name, warehouse_type, city, locality)
   VALUES ('TEST-WH-01', 'Test Store', 'DARK_STORE', 'Mumbai', 'Bandra')
@@ -68,8 +71,8 @@ BEGIN
 
   -- Test 3: selling_price > mrp must fail
   BEGIN
-    INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price)
-    VALUES ('TEST-SKU-002', 'Overpriced Milk', v_cat_id, v_brand_id, '500ml', 30.00, 35.00);
+    INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
+    VALUES (v_prod_id, 35.00, 30.00, TIMESTAMPTZ '2026-04-01+00', NULL, FALSE);
     RAISE EXCEPTION 'FAIL: selling_price > mrp was allowed';
   EXCEPTION WHEN check_violation THEN
     RAISE NOTICE 'PASS [3/10]: selling_price > mrp rejected';
@@ -77,8 +80,8 @@ BEGIN
 
   -- Test 4: Duplicate SKU must fail
   BEGIN
-    INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price)
-    VALUES ('TEST-SKU-001', 'Duplicate SKU', v_cat_id, v_brand_id, '500ml', 30.00, 25.00);
+    INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure)
+    VALUES ('TEST-SKU-001', 'Duplicate SKU', v_cat_id, v_brand_id, '500ml');
     RAISE EXCEPTION 'FAIL: duplicate SKU was allowed';
   EXCEPTION WHEN unique_violation THEN
     RAISE NOTICE 'PASS [4/10]: duplicate SKU rejected';
@@ -113,8 +116,8 @@ BEGIN
 
   -- Test 8: Negative money_inr domain must fail
   BEGIN
-    INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price)
-    VALUES ('TEST-SKU-003', 'Negative Price', v_cat_id, v_brand_id, '500ml', -10.00, 5.00);
+    INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
+    VALUES (v_prod_id, 5.00, -10.00, TIMESTAMPTZ '2026-04-01+00', NULL, FALSE);
     RAISE EXCEPTION 'FAIL: negative money_inr was allowed';
   EXCEPTION WHEN check_violation THEN
     RAISE NOTICE 'PASS [8/10]: negative money_inr domain rejected';
@@ -130,9 +133,6 @@ BEGIN
   END;
 
   -- Test 10: Overlapping SCD Type 2 product_prices windows must fail
-  INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
-  VALUES (v_prod_id, 28.00, 30.00, TIMESTAMPTZ '2026-01-01+00', TIMESTAMPTZ '2026-03-01+00', FALSE);
-
   BEGIN
     INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
     VALUES (v_prod_id, 29.00, 30.00, TIMESTAMPTZ '2026-02-15+00', NULL, TRUE);

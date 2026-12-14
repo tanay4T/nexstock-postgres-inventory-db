@@ -1,0 +1,21 @@
+sku,name,brand,category_path,mrp,selling_price,reorder_level
+NX-ETL-0001,Parle Older Duplicate 001,Parle,Snacks & Munchies > Chips & Namkeen > Potato Chips - Regular,150.00,140.00,20
+NX-ETL-0002,Tata Tea Older Duplicate 002,Tata Tea,Beverages > Tea & Coffee > Leaf & Dust Tea - Regular,150.00,140.00,20
+NX-ETL-0003,Daawat Older Duplicate 003,Daawat,"Staples & Grains > Atta, Rice & Grains > Basmati Rice - Regular",150.00,140.00,20
+NX-ETL-0004,Dove Older Duplicate 004,Dove,Personal Care > Bath & Body > Soaps & Bodywash - Regular,150.00,140.00,20
+NX-ETL-0005,Amul Older Duplicate 005,Amul,Dairy & Bakery > Fresh Dairy > Milk - Regular,150.00,140.00,20
+  nx-etl-0001 ,  parle   ETL   product  001  , parle ,  snacks & munchies > chips & namkeen > potato chips - regular ,Rs. 113.00, 103.00 ,16
+  nx-etl-0002 ,  tata tea   ETL   product  002  , tata tea ,  beverages > tea & coffee > leaf & dust tea - regular ,₹126.00, 116.00 ,17
+  nx-etl-0003 ,  daawat   ETL   product  003  , daawat ,"  staples & grains > atta, rice & grains > basmati rice - regular ",Rs. 139.00,INR 129.00,18
+  nx-etl-0004 ,  dove   ETL   product  004  , dove ,  personal care > bath & body > soaps & bodywash - regular ,₹152.00, 142.00 ,19
+  nx-etl-0005 ,  amul   ETL   product  005  , amul ,  dairy & bakery > fresh dairy > milk - regular ,Rs. 165.00, 155.00 ,20
+NX-BAD-NAME-001,,Amul,Dairy & Bakery > Fresh Dairy > Milk - Regular,100.00,90.00,20
+NX-BAD-NAME-002,   ,Amul,Dairy & Bakery > Fresh Dairy > Milk - Regular,100.00,90.00,20
+NX-BAD-NAME-003,,Amul,Dairy & Bakery > Fresh Dairy > Milk - Regular,100.00,90.00,20
+NX-BAD-MRP-001,Broken MRP Item 1,Parle,Snacks & Munchies > Chips & Namkeen > Potato Chips - Regular,TBD,50.00,20
+NX-BAD-MRP-002,Broken MRP Item 2,Parle,Snacks & Munchies > Chips & Namkeen > Potato Chips - Regular,N/A,50.00,20
+NX-BAD-MRP-003,Broken MRP Item 3,Parle,Snacks & Munchies > Chips & Namkeen > Potato Chips - Regular,TBD,50.00,20
+NX-BAD-PRICE-001,Overpriced Item 1,Tata Tea,Beverages > Tea & Coffee > Leaf & Dust Tea - Regular,100.00,125.00,20
+NX-BAD-PRICE-002,Overpriced Item 2,Tata Tea,Beverages > Tea & Coffee > Leaf & Dust Tea - Regular,100.00,125.00,20
+NX-RAGGED-014,Too Few Columns,Amul
+NX-RAGGED-015,Too Many Columns,Amul,Dairy & Bakery > Fresh Dairy > Milk - Regular,100,90,20,EXTRA_COL

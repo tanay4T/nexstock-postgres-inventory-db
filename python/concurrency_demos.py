@@ -383,13 +383,20 @@ def day20_demos() -> None:
         brand_id = cur.fetchone()[0]
         cur.execute(
             """
-            INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price)
-            VALUES ('NX-OVERSELL-TEST', 'Concurrency Oversell Test SKU', %s, %s, '1pc', 50.00, 45.00)
+            INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure)
+            VALUES ('NX-OVERSELL-TEST', 'Concurrency Oversell Test SKU', %s, %s, '1pc')
             RETURNING product_id;
             """,
             (cat_id, brand_id),
         )
         test_pid = cur.fetchone()[0]
+        cur.execute(
+            """
+            INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
+            VALUES (%s, 45.00, 50.00, now() - INTERVAL '1 day', NULL, TRUE);
+            """,
+            (test_pid,),
+        )
         cur.execute(
             """
             INSERT INTO core.batches (product_id, batch_code, mfg_date, expiry_date, unit_cost)
@@ -443,6 +450,7 @@ def day20_demos() -> None:
         cur.execute("DELETE FROM core.stock_levels WHERE product_id = %s;", (test_pid,))
         cur.execute("DELETE FROM core.stock_movements WHERE product_id = %s;", (test_pid,))
         cur.execute("DELETE FROM core.batches WHERE product_id = %s;", (test_pid,))
+        cur.execute("DELETE FROM core.product_prices WHERE product_id = %s;", (test_pid,))
         cur.execute("DELETE FROM core.products WHERE product_id = %s;", (test_pid,))
         cur.execute("DELETE FROM audit.change_log WHERE (new_data->>'sku') = 'NX-OVERSELL-TEST' OR (old_data->>'sku') = 'NX-OVERSELL-TEST';")
         c.commit()

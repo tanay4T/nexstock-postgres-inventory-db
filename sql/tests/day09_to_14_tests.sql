@@ -199,9 +199,12 @@ BEGIN
   SELECT category_id INTO v_cat_id FROM core.categories WHERE is_leaf = TRUE LIMIT 1;
   SELECT brand_id    INTO v_brand_id FROM core.brands LIMIT 1;
 
-  INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price)
-  VALUES ('NX-TEST-FEFO', 'FEFO Test Product', v_cat_id, v_brand_id, '500ml', 100.00, 90.00)
+  INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure)
+  VALUES ('NX-TEST-FEFO', 'FEFO Test Product', v_cat_id, v_brand_id, '500ml')
   RETURNING product_id INTO v_prod_id;
+
+  INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
+  VALUES (v_prod_id, 90.00, 100.00, now() - INTERVAL '1 day', NULL, TRUE);
 
   -- Batch 1: expires in 1 day (inside 2-day quarantine window -> MUST be skipped!)
   INSERT INTO core.batches (product_id, batch_code, mfg_date, expiry_date, unit_cost)

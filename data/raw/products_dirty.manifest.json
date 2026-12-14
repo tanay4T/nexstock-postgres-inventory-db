@@ -1,0 +1,14 @@
+{
+  "source_file": "data/raw/products_dirty.csv",
+  "total_rows": 290,
+  "expected_valid_loaded": 100,
+  "expected_rejected_total": 190,
+  "expected_rejects_by_reason": {
+    "duplicate sku in file (superseded by a later row)": 60,
+    "missing name": 40,
+    "invalid mrp": 20,
+    "selling price above mrp": 30,
+    "unknown or non-leaf category": 25,
+    "wrong column count": 15
+  }
+}

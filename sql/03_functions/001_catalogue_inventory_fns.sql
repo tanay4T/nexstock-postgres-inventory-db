@@ -95,10 +95,12 @@ AS $$
       p.product_id,
       p.sku,
       p.name,
-      p.selling_price::numeric AS selling_price,
+      COALESCE(pp.selling_price, 0)::numeric AS selling_price,
       (ts_rank(p.search_vector, q) + 0.5)::real AS score
-    FROM core.products p,
-         websearch_to_tsquery('english', p_query) q
+    FROM core.products p
+    LEFT JOIN core.product_prices pp
+      ON pp.product_id = p.product_id AND pp.valid_to IS NULL
+    CROSS JOIN websearch_to_tsquery('english', p_query) q
     WHERE p.search_vector @@ q
   ),
   fuzzy AS (
@@ -106,9 +108,11 @@ AS $$
       p.product_id,
       p.sku,
       p.name,
-      p.selling_price::numeric AS selling_price,
+      COALESCE(pp.selling_price, 0)::numeric AS selling_price,
       GREATEST(similarity(p.name, p_query), word_similarity(p_query, p.name))::real AS score
     FROM core.products p
+    LEFT JOIN core.product_prices pp
+      ON pp.product_id = p.product_id AND pp.valid_to IS NULL
     WHERE p.name % p_query
        OR p_query <% p.name
        OR word_similarity(p_query, p.name) >= 0.35

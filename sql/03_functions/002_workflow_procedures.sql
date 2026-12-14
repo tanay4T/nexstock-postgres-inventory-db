@@ -117,18 +117,12 @@ BEGIN
     INTO v_price, v_mrp
     FROM core.product_prices pp
     WHERE pp.product_id = v_item.product_id
-      AND pp.is_current = TRUE
+      AND pp.valid_to IS NULL
     LIMIT 1;
 
     IF v_price IS NULL THEN
-      SELECT p.selling_price, p.mrp
-      INTO v_price, v_mrp
-      FROM core.products p
-      WHERE p.product_id = v_item.product_id;
-    END IF;
-
-    IF v_price IS NULL THEN
-      RAISE EXCEPTION 'Product % not found', v_item.product_id USING ERRCODE = '23503';
+      RAISE EXCEPTION 'No active price in core.product_prices for product %', v_item.product_id
+        USING ERRCODE = '23503';
     END IF;
 
     -- FEFO: earliest-expiring eligible batch (> 2 days until expiry) locked with FOR UPDATE
@@ -260,8 +254,9 @@ BEGIN
 
     IF v_cost IS NULL THEN
       SELECT ROUND((mrp * 0.70)::numeric, 2) INTO v_cost
-      FROM core.products
-      WHERE product_id = v_item.product_id;
+      FROM core.product_prices
+      WHERE product_id = v_item.product_id AND valid_to IS NULL
+      LIMIT 1;
     END IF;
 
     INSERT INTO core.purchase_order_items (po_id, product_id, ordered_qty, received_qty, unit_cost)

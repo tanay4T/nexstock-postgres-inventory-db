@@ -44,7 +44,7 @@ JOIN pg_class cls
   ON cls.relname = c.table_name
 JOIN pg_namespace ns
   ON ns.oid = cls.relnamespace AND ns.nspname = c.table_schema
-WHERE c.table_schema IN ('core', 'audit', 'staging')
+WHERE c.table_schema IN ('core', 'audit', 'staging', 'analytics')
   AND cls.relispartition = FALSE
 ORDER BY c.table_schema, c.table_name, c.ordinal_position;
 """

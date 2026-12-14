@@ -176,3 +176,55 @@ Short records capturing deliberate physical design and denormalization choices f
 - **Consequences:**
   - *Pros:* Keeps dead tuples low (`772` dead tuples after full `pgbench` load) and preserves `Heap Fetches: 0` on `idx_sl_product_cov`.
   - *Cons:* Slightly higher background autovacuum CPU/I/O on `stock_levels`, negligible at ~57k rows.
+
+---
+
+## ADR-016: Idempotent Staging ETL (`all-TEXT` + SHA-256 + `ON CONFLICT ... IS DISTINCT FROM`)
+
+- **Status:** Accepted (Phase 5)
+- **Context:** Raw vendor CSVs contain currency symbols (`₹1,299.00`), mixed case, blank names, ragged columns, and duplicate SKUs. Failing on the first bad row loses reject diagnostics, while unconditional `DO UPDATE` rewrites unchanged rows.
+- **Decision:** Land raw rows into `all-TEXT` `staging.products_raw`, quarantine ragged/invalid rows into `audit.rejected_rows`, dedupe within the file (`latest row_num wins`), upsert with `WHERE (...) IS DISTINCT FROM (...)`, track file `file_sha256` in `audit.etl_run_log`, and count inserts vs updates via `RETURNING (xmax = 0)`.
+- **Consequences:**
+  - *Pros:* Repeated loads insert/update zero rows; every input row is mathematically reconciled (`inserted + updated + unchanged + rejected = rows_read`).
+  - *Cons:* `xmax = 0` relies on PostgreSQL MVCC tuple header internals (version-specific assumption, documented and covered by pytest).
+
+---
+
+## ADR-017: Dual SCD Type 2 Pattern (Controlled Function for Prices, Trigger for Suppliers)
+
+- **Status:** Accepted (Phase 5)
+- **Context:** Price changes come from ETL/merchandising APIs, whereas supplier master records may be updated by multiple admin paths. `core.product_prices` is now the single source of truth for `mrp` and `selling_price`.
+- **Decision:** Enforce prices exclusively via `core.set_product_price(...)` (closing prior row and opening new row inside `FOR UPDATE`), and track supplier changes via `core.track_supplier_history()` trigger using `clock_timestamp()` (avoiding zero-width `tstzrange` if updated twice in one transaction). Guard both with `EXCLUDE USING gist (... tstzrange(valid_from, valid_to) WITH &&)`.
+- **Consequences:**
+  - *Pros:* Overlapping validity windows are structurally impossible at the DB level; point-in-time pricing (`Q18`/`Q76`) is exact.
+
+---
+
+## ADR-018: Warehouse Row-Level Security with `session_user` & `SECURITY DEFINER` Workflows
+
+- **Status:** Accepted (Phase 5)
+- **Context:** Store clerks (`nx_warehouse_clerk`) must only read/mutate their assigned store's inventory and orders, while database triggers need write access to `stock_levels` and `change_log`.
+- **Decision:** Enable RLS on `stock_levels`, `stock_movements`, `orders`, `wastage_records`, and `order_items` using `warehouse_id = ANY (core.visible_warehouses())`, where `visible_warehouses()` inspects `session_user` (not `current_user`). Set `security_invoker = true` on operational views, revoke direct table writes from clerks, and mark `place_order`, `receive_goods`, and `process_return` `SECURITY DEFINER SET search_path = core, pg_temp`.
+- **Consequences:**
+  - *Pros:* RLS filter pushes into partition indexes (`1.15 ms` vs `1.03 ms` superuser on 1M rows), and analysts see customer data only through `analytics.v_customers_masked`.
+  - *Cons:* Superusers and table owners bypass RLS by design; materialized views do not support RLS and are withheld from store clerks.
+
+---
+
+## ADR-019: Dimensional Star Schema with Three Fact Grains & Monthly Inventory Snapshots
+
+- **Status:** Accepted (Phase 5)
+- **Context:** Normalized OLTP revenue aggregation across recursive categories took `662.19 ms`. Daily batch snapshots across 21 stores × 3,000 SKUs × 365 days (~23M rows) would be oversized for single-node analytics.
+- **Decision:** Build three explicit fact grains in `analytics`: `fact_sales` (transaction grain, delivered order lines, trailing 7-day watermark idempotent upsert), `fact_inventory_snapshot` (monthly month-end densified balance), and `fact_purchase_order_line` (accumulating snapshot updated across PO milestones), with `-1` Unknown members in every dimension.
+- **Consequences:**
+  - *Pros:* Star queries drop category-store monthly aggregation from `662.19 ms` to `93.22 ms` (`7.1x`), and `mv_star_monthly_cat_sales` drops it to `0.20 ms`.
+
+---
+
+## ADR-020: Hybrid Backup Strategy (`pg_dump` + `pg_basebackup` + Continuous WAL Archiving)
+
+- **Status:** Accepted (Phase 5)
+- **Context:** `pg_dump` enables portable single-table recovery but cannot recover to a point between nightly dumps; `pg_basebackup` + WAL archiving enables PITR.
+- **Decision:** Combine daily `pg_dump -Fc` + `pg_dumpall --globals-only` with weekly `pg_basebackup` and `archive_mode = on` (`archive_timeout = 60`). Restores run into an isolated container (`nexstock_pitr`, archiving disabled) verified via `pg_is_in_recovery() = false`.
+- **Consequences:**
+  - *Pros:* Verified **RPO `<= 60s`** and **RTO `3.87s`** on a 378 MB cluster (`556 MB` base backup, `37 MB` compressed dump).

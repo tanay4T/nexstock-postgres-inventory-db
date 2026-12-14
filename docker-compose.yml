@@ -1,3 +1,5 @@
+name: nexstock
+
 services:
   db:
     image: postgres:16
@@ -12,17 +14,22 @@ services:
       -c log_lock_waits=on
       -c deadlock_timeout=1s
       -c log_min_duration_statement=500
+      -c archive_mode=on
+      -c archive_timeout=60
+      -c archive_command='test ! -f /archive/%f && cp %p /archive/%f'
     environment:
-      POSTGRES_USER: nexstock
-      POSTGRES_PASSWORD: nexstock_dev
-      POSTGRES_DB: nexstock
+      POSTGRES_USER: ${POSTGRES_USER:-nexstock}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexstock_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-nexstock}
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - pgbackups:/backups
+      - pgarchive:/archive
       - ./sql:/sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nexstock -d nexstock"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexstock} -d ${POSTGRES_DB:-nexstock}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -31,7 +38,7 @@ services:
     image: dpage/pgadmin4
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@nexstock.com
-      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
     ports:
       - "5050:80"
     depends_on:
@@ -40,3 +47,5 @@ services:
 
 volumes:
   pgdata:
+  pgbackups:
+  pgarchive:

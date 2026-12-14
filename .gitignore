@@ -11,10 +11,13 @@ __pycache__/
 venv/
 .pytest_cache/
 
-# Generated / large local data files (keep small sample fixtures tracked as needed)
+# Generated / large local data files & backups
 data/*.csv
 data/*.parquet
 !data/.gitkeep
+data/raw/*.csv
+!data/raw/products_dirty_sample.csv
+backups/
 
 # Database / logs
 *.log

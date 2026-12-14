@@ -537,7 +537,7 @@ def main() -> None:
             price_history_rows: list[tuple] = []
 
             with cur.copy(
-                "COPY core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price, reorder_level, is_active) FROM STDIN"
+                "COPY core.products (sku, name, category_id, brand_id, unit_of_measure, reorder_level, is_active) FROM STDIN"
             ) as cp:
                 for idx in range(1, num_products + 1):
                     leaf = leaves[(idx - 1) % len(leaves)]
@@ -562,18 +562,7 @@ def main() -> None:
                     else:
                         pname = f"{brand_name} {variant} {leaf['name']} {uom}"
 
-                    cp.write_row((sku, pname, leaf["category_id"], brand_id, uom, mrp, selling, reorder_lvl, True))
-                    product_meta.append(
-                        {
-                            "product_id": idx,
-                            "shelf_days": leaf["shelf_days"],
-                            "is_returnable": leaf["is_returnable"],
-                            "mrp": mrp,
-                            "selling_price": selling,
-                            "reorder_level": reorder_lvl,
-                            "unit_cost": (selling * Decimal(str(round(float(rng.uniform(0.62, 0.80)), 2)))).quantize(Decimal("0.01")),
-                        }
-                    )
+                    cp.write_row((sku, pname, leaf["category_id"], brand_id, uom, reorder_lvl, True))
 
                     # SCD Type 2: ~50% of products had a historical price in H1 2026
                     if idx % 2 == 0:
@@ -582,7 +571,23 @@ def main() -> None:
                         price_history_rows.append((idx, old_price, mrp, START_DT, split_dt, False))
                         price_history_rows.append((idx, selling, mrp, split_dt, None, True))
                     else:
+                        old_price = selling
+                        split_dt = None
                         price_history_rows.append((idx, selling, mrp, START_DT, None, True))
+
+                    product_meta.append(
+                        {
+                            "product_id": idx,
+                            "shelf_days": leaf["shelf_days"],
+                            "is_returnable": leaf["is_returnable"],
+                            "mrp": mrp,
+                            "selling_price": selling,
+                            "old_price": old_price,
+                            "split_dt": split_dt,
+                            "reorder_level": reorder_lvl,
+                            "unit_cost": (selling * Decimal(str(round(float(rng.uniform(0.62, 0.80)), 2)))).quantize(Decimal("0.01")),
+                        }
+                    )
 
             with cur.copy(
                 "COPY core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current) FROM STDIN"
@@ -642,15 +647,18 @@ def main() -> None:
 
             # 4. Suppliers (60) & Supplier-Product contracts
             num_suppliers = 60
+            sup_cities = ["Mumbai", "Delhi", "Bengaluru", "Pune", "Hyderabad"]
             supplier_rows: list[tuple] = []
             for s in range(1, num_suppliers + 1):
                 sc = f"SUP-{s:03d}"
                 sname = f"{fake.company()} Distributors"
                 gstin = f"27{chr(65 + (s % 26))}{chr(65 + ((s * 3) % 26))}BCU{1000 + s}R1Z{s % 9}"
                 lead = int(rng.integers(1, 7))
-                supplier_rows.append((sc, sname, gstin, lead))
+                scity = sup_cities[s % len(sup_cities)]
+                terms = int(rng.choice([7, 15, 30, 45]))
+                supplier_rows.append((sc, sname, gstin, lead, scity, terms))
 
-            with cur.copy("COPY core.suppliers (supplier_code, name, gstin, lead_time_days) FROM STDIN") as cp:
+            with cur.copy("COPY core.suppliers (supplier_code, name, gstin, lead_time_days, city, payment_terms_days) FROM STDIN") as cp:
                 for row in supplier_rows:
                     cp.write_row(row)
 
@@ -682,13 +690,14 @@ def main() -> None:
             first_names = [fake.first_name() for _ in range(400)]
             last_names = [fake.last_name() for _ in range(400)]
 
-            with cur.copy("COPY core.customers (full_name, phone, email, created_at) FROM STDIN") as cp:
+            with cur.copy("COPY core.customers (full_name, phone, email, city, created_at) FROM STDIN") as cp:
                 for cid in range(1, num_customers + 1):
                     fname = f"{first_names[cid % 400]} {last_names[(cid * 7) % 400]}"
                     phone = f"+9198{cid:08d}"
                     email = f"cust{cid}@nexstock.in"
+                    ds_city = WAREHOUSES[dark_store_ids[cid % len(dark_store_ids)] - 1][3]
                     c_at = START_DT + timedelta(days=int(cid % 180))
-                    cp.write_row((fname, phone, email, c_at))
+                    cp.write_row((fname, phone, email, ds_city, c_at))
 
             cust_primary_addr: list[tuple[int, int]] = []  # (address_id, nearest_warehouse_id)
             addr_id = 0
@@ -1042,7 +1051,10 @@ def main() -> None:
 
                 for pid, req_qty in o["items"]:
                     pinfo = product_meta[pid - 1]
-                    uprice = pinfo["selling_price"]
+                    if pinfo["split_dt"] is not None and placed_at < pinfo["split_dt"]:
+                        uprice = pinfo["old_price"]
+                    else:
+                        uprice = pinfo["selling_price"]
                     umrp = pinfo["mrp"]
                     ds_pool = wh_batches[(ds_id, pid)]
                     rem = req_qty

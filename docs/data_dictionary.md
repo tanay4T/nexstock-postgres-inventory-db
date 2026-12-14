@@ -2,6 +2,123 @@
 
 > Generated directly from PostgreSQL `information_schema.columns` and `COMMENT ON TABLE/COLUMN` metadata (`python/generate_data_dictionary.py`).
 
+## `analytics.dim_customer`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `customer_key` | `INTEGER` | NO | `—` |  |
+| `customer_id` | `INTEGER` | YES | `—` |  |
+| `city` | `TEXT` | YES | `—` |  |
+| `signup_date_key` | `INTEGER` | NO | `'-1'::integer` |  |
+| `first_order_date_key` | `INTEGER` | NO | `'-1'::integer` |  |
+
+## `analytics.dim_date`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `date_key` | `INTEGER` | NO | `—` |  |
+| `full_date` | `DATE` | YES | `—` |  |
+| `year` | `INTEGER` | YES | `—` |  |
+| `quarter` | `INTEGER` | YES | `—` |  |
+| `month` | `INTEGER` | YES | `—` |  |
+| `month_name` | `TEXT` | YES | `—` |  |
+| `week_of_year` | `INTEGER` | YES | `—` |  |
+| `day_of_month` | `INTEGER` | YES | `—` |  |
+| `day_of_week` | `INTEGER` | YES | `—` |  |
+| `day_name` | `TEXT` | YES | `—` |  |
+| `is_weekend` | `BOOLEAN` | YES | `—` |  |
+| `fiscal_year` | `INTEGER` | YES | `—` |  |
+| `is_festival` | `BOOLEAN` | NO | `false` |  |
+
+## `analytics.dim_product`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `product_key` | `INTEGER` | NO | `—` |  |
+| `product_id` | `INTEGER` | YES | `—` |  |
+| `sku` | `TEXT` | YES | `—` |  |
+| `name` | `TEXT` | YES | `—` |  |
+| `brand_name` | `TEXT` | YES | `—` |  |
+| `category_l1` | `TEXT` | YES | `—` |  |
+| `category_l2` | `TEXT` | YES | `—` |  |
+| `category_l3` | `TEXT` | YES | `—` |  |
+| `is_active` | `BOOLEAN` | YES | `—` |  |
+
+## `analytics.dim_supplier`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `supplier_key` | `INTEGER` | NO | `—` |  |
+| `supplier_id` | `INTEGER` | YES | `—` |  |
+| `supplier_code` | `TEXT` | YES | `—` |  |
+| `name` | `TEXT` | YES | `—` |  |
+| `city` | `TEXT` | YES | `—` |  |
+| `payment_terms_days` | `INTEGER` | YES | `—` |  |
+| `is_active` | `BOOLEAN` | YES | `—` |  |
+
+## `analytics.dim_warehouse`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `warehouse_key` | `INTEGER` | NO | `—` |  |
+| `warehouse_id` | `INTEGER` | YES | `—` |  |
+| `warehouse_code` | `TEXT` | YES | `—` |  |
+| `warehouse_name` | `TEXT` | YES | `—` |  |
+| `warehouse_type` | `TEXT` | YES | `—` |  |
+| `city` | `TEXT` | YES | `—` |  |
+
+## `analytics.etl_watermark`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `fact_name` | `TEXT` | NO | `—` |  |
+| `loaded_through` | `TIMESTAMP WITH TIME ZONE` | NO | `—` |  |
+
+## `analytics.fact_inventory_snapshot`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `warehouse_key` | `INTEGER` | NO | `—` |  |
+| `product_key` | `INTEGER` | NO | `—` |  |
+| `date_key` | `INTEGER` | NO | `—` |  |
+| `closing_qty` | `INTEGER` | NO | `—` |  |
+
+## `analytics.fact_purchase_order_line`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `po_item_id` | `BIGINT` | NO | `—` |  |
+| `po_id` | `BIGINT` | NO | `—` |  |
+| `supplier_key` | `INTEGER` | NO | `—` |  |
+| `warehouse_key` | `INTEGER` | NO | `—` |  |
+| `product_key` | `INTEGER` | NO | `—` |  |
+| `created_date_key` | `INTEGER` | NO | `—` |  |
+| `expected_date_key` | `INTEGER` | NO | `—` |  |
+| `first_received_date_key` | `INTEGER` | NO | `—` |  |
+| `last_received_date_key` | `INTEGER` | NO | `—` |  |
+| `ordered_qty` | `INTEGER` | NO | `—` |  |
+| `received_qty` | `INTEGER` | NO | `—` |  |
+| `unit_cost` | `NUMERIC` | NO | `—` |  |
+| `days_late` | `INTEGER` | YES | `—` |  |
+
+## `analytics.fact_sales`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `order_item_id` | `BIGINT` | NO | `—` |  |
+| `order_id` | `BIGINT` | NO | `—` |  |
+| `date_key` | `INTEGER` | NO | `—` |  |
+| `product_key` | `INTEGER` | NO | `—` |  |
+| `warehouse_key` | `INTEGER` | NO | `—` |  |
+| `customer_key` | `INTEGER` | NO | `—` |  |
+| `quantity` | `INTEGER` | NO | `—` |  |
+| `unit_price` | `NUMERIC` | NO | `—` |  |
+| `revenue` | `NUMERIC` | NO | `—` |  |
+| `cost` | `NUMERIC` | NO | `—` |  |
+
+## `analytics.v_customers_masked`
+
+PII-masked customer view exposing only city, cohort date, and masked email/phone.
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `customer_id` | `INTEGER` | YES | `—` |  |
+| `city` | `TEXT` | YES | `—` |  |
+| `created_at` | `TIMESTAMP WITH TIME ZONE` | YES | `—` |  |
+| `email_masked` | `TEXT` | YES | `—` |  |
+| `phone_masked` | `TEXT` | YES | `—` |  |
+
 ## `audit.audit_log`
 
 Immutable row-level change history for critical inventory and pricing tables.
@@ -32,21 +149,47 @@ Trigger-populated row change history for master and workflow tables (answers Q19
 | `changed_by` | `TEXT` | NO | `CURRENT_USER` | Database user executing the change. |
 | `changed_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when change was logged. |
 
+## `audit.dq_results`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `result_id` | `BIGINT` | NO | `—` |  |
+| `run_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` |  |
+| `rule_id` | `INTEGER` | NO | `—` |  |
+| `failing_rows` | `BIGINT` | NO | `—` |  |
+| `total_rows` | `BIGINT` | NO | `—` |  |
+
+## `audit.dq_rules`
+
+Catalog of declarative SQL data-quality rules across 6 dimensions (admin write-only trust boundary).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `rule_id` | `INTEGER` | NO | `—` |  |
+| `table_name` | `TEXT` | NO | `—` |  |
+| `dimension` | `TEXT` | NO | `—` |  |
+| `severity` | `TEXT` | NO | `—` |  |
+| `description` | `TEXT` | NO | `—` |  |
+| `failing_rows_sql` | `TEXT` | NO | `—` |  |
+
 ## `audit.etl_run_log`
 
-Execution telemetry for idempotent ETL batches.
+Execution telemetry, SHA-256 idempotency tracking, and row reconciliation counts per ETL run.
 
 | Column | Type | Nullable | Default | Description |
 | --- | --- | --- | --- | --- |
 | `run_id` | `BIGINT` | NO | `—` |  |
-| `pipeline_name` | `CHARACTER VARYING` | NO | `—` |  |
-| `source_file` | `CHARACTER VARYING` | NO | `—` |  |
-| `status` | `CHARACTER VARYING` | NO | `—` |  |
-| `rows_read` | `INTEGER` | NO | `0` |  |
-| `rows_loaded` | `INTEGER` | NO | `0` |  |
-| `rows_rejected` | `INTEGER` | NO | `0` |  |
+| `pipeline` | `TEXT` | NO | `—` |  |
+| `source_file` | `TEXT` | YES | `—` |  |
+| `file_sha256` | `TEXT` | YES | `—` |  |
 | `started_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` |  |
 | `finished_at` | `TIMESTAMP WITH TIME ZONE` | YES | `—` |  |
+| `status` | `TEXT` | NO | `'RUNNING'::text` |  |
+| `rows_read` | `INTEGER` | YES | `—` |  |
+| `rows_inserted` | `INTEGER` | YES | `—` |  |
+| `rows_updated` | `INTEGER` | YES | `—` |  |
+| `rows_unchanged` | `INTEGER` | YES | `—` |  |
+| `rows_rejected` | `INTEGER` | YES | `—` |  |
+| `error_message` | `TEXT` | YES | `—` |  |
 
 ## `audit.order_failures`
 
@@ -63,17 +206,34 @@ Captures order placement failures (e.g. out-of-stock exceptions) from core.try_p
 
 ## `audit.rejected_rows`
 
-Quarantined malformed rows captured during ETL validation.
+Quarantined raw rows captured in JSONB with explicit validation failure reasons.
 
 | Column | Type | Nullable | Default | Description |
 | --- | --- | --- | --- | --- |
 | `reject_id` | `BIGINT` | NO | `—` |  |
 | `run_id` | `BIGINT` | NO | `—` |  |
-| `source_table` | `CHARACTER VARYING` | NO | `—` |  |
-| `row_number` | `INTEGER` | NO | `—` |  |
-| `raw_payload` | `JSONB` | NO | `—` |  |
-| `error_reason` | `TEXT` | NO | `—` |  |
+| `source_table` | `TEXT` | NO | `—` |  |
+| `source_row_num` | `BIGINT` | YES | `—` |  |
+| `reason` | `TEXT` | NO | `—` |  |
+| `raw_data` | `JSONB` | NO | `—` |  |
 | `rejected_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` |  |
+
+## `audit.v_dq_latest`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `result_id` | `BIGINT` | YES | `—` |  |
+| `run_at` | `TIMESTAMP WITH TIME ZONE` | YES | `—` |  |
+| `rule_id` | `INTEGER` | YES | `—` |  |
+| `failing_rows` | `BIGINT` | YES | `—` |  |
+| `total_rows` | `BIGINT` | YES | `—` |  |
+
+## `audit.v_dq_score`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `table_name` | `TEXT` | YES | `—` |  |
+| `rules` | `BIGINT` | YES | `—` |  |
+| `rules_failing` | `BIGINT` | YES | `—` |  |
+| `quality_pct` | `NUMERIC` | YES | `—` |  |
 
 ## `core.addresses`
 
@@ -141,6 +301,7 @@ Registered NexStock quick-commerce customers.
 | `phone` | `CHARACTER VARYING` | NO | `—` | Unique primary mobile number. |
 | `email` | `CHARACTER VARYING` | YES | `—` | Optional unique email address. |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Account registration timestamp. |
+| `city` | `TEXT` | YES | `—` |  |
 
 ## `core.delivery_riders`
 
@@ -280,9 +441,7 @@ Sellable SKUs stocked across NexStock warehouses and dark stores.
 | `name` | `CHARACTER VARYING` | NO | `—` | Customer-facing product title including pack size. |
 | `category_id` | `INTEGER` | NO | `—` | Leaf category reference. |
 | `brand_id` | `INTEGER` | NO | `—` | Brand reference. |
-| `unit_of_measure` | `CHARACTER VARYING` | NO | `—` | Pack unit or weight (e.g., 500ml, 1kg, 6pcs). |
-| `mrp` | `NUMERIC` | NO | `—` | Maximum Retail Price printed on pack; selling price cannot exceed MRP. |
-| `selling_price` | `NUMERIC` | NO | `—` | Current active selling price; must not exceed MRP. |
+| `unit_of_measure` | `CHARACTER VARYING` | NO | `'1pc'::character varying` | Pack unit or weight (e.g., 500ml, 1kg, 6pcs). |
 | `reorder_level` | `INTEGER` | NO | `20` | Minimum store stock threshold before triggering a reorder alert. |
 | `is_active` | `BOOLEAN` | NO | `true` | Whether SKU is currently active for sale. |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when product was created. |
@@ -419,6 +578,21 @@ Inter-warehouse stock transfer headers (Central Warehouse -> Dark Store).
 | `shipped_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when transfer left source facility. |
 | `received_at` | `TIMESTAMP WITH TIME ZONE` | YES | `—` | Timestamp when transfer was acknowledged at destination. |
 
+## `core.supplier_history`
+
+SCD Type 2 audit history of supplier name, city, payment terms, and active flag.
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `history_id` | `BIGINT` | NO | `—` |  |
+| `supplier_id` | `INTEGER` | NO | `—` |  |
+| `name` | `TEXT` | NO | `—` |  |
+| `city` | `TEXT` | YES | `—` |  |
+| `payment_terms_days` | `INTEGER` | NO | `15` |  |
+| `is_active` | `BOOLEAN` | NO | `—` |  |
+| `valid_from` | `TIMESTAMP WITH TIME ZONE` | NO | `—` |  |
+| `valid_to` | `TIMESTAMP WITH TIME ZONE` | YES | `—` |  |
+
 ## `core.supplier_products`
 
 SCD Type 2 contract cost and MOQ history per supplier and SKU.
@@ -447,6 +621,15 @@ Vendors supplying inventory to NexStock central warehouse.
 | `lead_time_days` | `SMALLINT` | NO | `2` | Contracted delivery lead time in days. |
 | `is_active` | `BOOLEAN` | NO | `true` | Whether supplier is active for new purchase orders. |
 | `created_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when supplier record was created. |
+| `city` | `TEXT` | YES | `—` |  |
+| `payment_terms_days` | `INTEGER` | NO | `15` |  |
+| `updated_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` |  |
+
+## `core.user_warehouse_access`
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `db_user` | `NAME` | NO | `—` |  |
+| `warehouse_id` | `INTEGER` | NO | `—` |  |
 
 ## `core.v_active_stores`
 
@@ -461,6 +644,15 @@ Updatable view of active facilities; WITH CHECK OPTION rejects inserting or upda
 | `city` | `CHARACTER VARYING` | YES | `—` |  |
 | `locality` | `CHARACTER VARYING` | YES | `—` |  |
 | `is_active` | `BOOLEAN` | YES | `—` |  |
+
+## `core.v_category_paths`
+
+Leaf category IDs mapped to full breadcrumb paths (e.g. Beverages > Tea & Coffee > Leaf & Dust Tea - Regular).
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `category_id` | `INTEGER` | YES | `—` |  |
+| `path` | `TEXT` | YES | `—` |  |
 
 ## `core.v_current_stock`
 
@@ -567,6 +759,39 @@ Inventory shrinkage write-offs due to expiry, near-expiry quarantine, damage, or
 | `unit_cost_loss` | `NUMERIC` | NO | `—` | Cost per unit at write-off time. |
 | `recorded_by` | `INTEGER` | NO | `—` | Employee logging the wastage. |
 | `recorded_at` | `TIMESTAMP WITH TIME ZONE` | NO | `now()` | Timestamp when wastage was recorded. |
+
+## `staging.products_clean`
+
+Typed and validated staging rows with accumulated per-row rejection reasons.
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `run_id` | `BIGINT` | NO | `—` |  |
+| `row_num` | `BIGINT` | NO | `—` |  |
+| `sku` | `TEXT` | YES | `—` |  |
+| `name` | `TEXT` | YES | `—` |  |
+| `brand_id` | `INTEGER` | YES | `—` |  |
+| `category_id` | `INTEGER` | YES | `—` |  |
+| `mrp` | `NUMERIC` | YES | `—` |  |
+| `selling_price` | `NUMERIC` | YES | `—` |  |
+| `reorder_level` | `INTEGER` | YES | `—` |  |
+| `reject_reason` | `TEXT` | YES | `—` |  |
+
+## `staging.products_raw`
+
+All-TEXT landing table for raw product CSV feeds so malformed values never abort ingestion.
+
+| Column | Type | Nullable | Default | Description |
+| --- | --- | --- | --- | --- |
+| `row_num` | `BIGINT` | NO | `—` |  |
+| `run_id` | `BIGINT` | NO | `—` |  |
+| `sku` | `TEXT` | YES | `—` |  |
+| `name` | `TEXT` | YES | `—` |  |
+| `brand` | `TEXT` | YES | `—` |  |
+| `category_path` | `TEXT` | YES | `—` |  |
+| `mrp` | `TEXT` | YES | `—` |  |
+| `selling_price` | `TEXT` | YES | `—` |  |
+| `reorder_level` | `TEXT` | YES | `—` |  |
 
 ## `staging.stg_orders`
 

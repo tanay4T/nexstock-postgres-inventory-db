@@ -28,9 +28,12 @@ BEGIN
   LIMIT 1;
   SELECT brand_id INTO v_brand_id FROM core.brands LIMIT 1;
 
-  INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price)
-  VALUES ('NX-E2E-001', 'E2E Test Snacks Pack', v_cat_id, v_brand_id, '200g', 100.00, 95.00)
+  INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure)
+  VALUES ('NX-E2E-001', 'E2E Test Snacks Pack', v_cat_id, v_brand_id, '200g')
   RETURNING product_id INTO v_prod_id;
+
+  INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
+  VALUES (v_prod_id, 95.00, 100.00, now() - INTERVAL '1 day', NULL, TRUE);
 
   -- 1. Create DRAFT PO for 100 units at warehouse 2, then approve
   v_po_id := core.create_purchase_order(

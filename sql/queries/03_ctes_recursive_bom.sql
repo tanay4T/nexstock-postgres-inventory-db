@@ -145,9 +145,10 @@ SELECT
   bs.name AS category_name,
   p.sku,
   p.name  AS product_name,
-  p.selling_price
+  pp.selling_price
 FROM beverages_subtree bs
-INNER JOIN core.products p ON p.category_id = bs.category_id
+INNER JOIN core.products p        ON p.category_id = bs.category_id
+LEFT JOIN core.product_prices pp  ON pp.product_id = p.product_id AND pp.valid_to IS NULL
 ORDER BY bs.depth, bs.name, p.sku
 LIMIT 50;
 

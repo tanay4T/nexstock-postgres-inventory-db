@@ -7,33 +7,37 @@
 -- Q01 | Difficulty: Easy | Topic: INSERT ... RETURNING
 -- Business question: How do we add a new product SKU and immediately capture its generated product_id?
 BEGIN;
-INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, mrp, selling_price, reorder_level)
-SELECT
-  'NX-DEMO-9001',
-  'Amul Demo Gold Milk 1L',
-  c.category_id,
-  b.brand_id,
-  '1L',
-  72.00,
-  68.00,
-  40
-FROM core.categories c
-JOIN core.brands b ON b.name = 'Amul'
-WHERE c.is_leaf = TRUE
-ORDER BY c.category_id
-LIMIT 1
-RETURNING product_id, sku, name, mrp, selling_price;
+WITH new_prod AS (
+  INSERT INTO core.products (sku, name, category_id, brand_id, unit_of_measure, reorder_level)
+  SELECT
+    'NX-DEMO-9001',
+    'Amul Demo Gold Milk 1L',
+    c.category_id,
+    b.brand_id,
+    '1L',
+    40
+  FROM core.categories c
+  JOIN core.brands b ON b.name = 'Amul'
+  WHERE c.is_leaf = TRUE
+  ORDER BY c.category_id
+  LIMIT 1
+  RETURNING product_id, sku, name
+)
+INSERT INTO core.product_prices (product_id, selling_price, mrp, valid_from, valid_to, is_current)
+SELECT product_id, 68.00, 72.00, now(), NULL, TRUE
+FROM new_prod
+RETURNING product_id, selling_price, mrp;
 ROLLBACK;
 
 -- Q02 | Difficulty: Easy | Topic: UPDATE ... RETURNING
 -- Business question: How do we apply a 5% promotional discount while keeping selling_price <= mrp?
 BEGIN;
-UPDATE core.products
-SET selling_price = ROUND((selling_price * 0.95)::numeric, 2),
-    updated_at    = now()
+UPDATE core.product_prices
+SET selling_price = ROUND((selling_price * 0.95)::numeric, 2)
 WHERE product_id BETWEEN 1 AND 5
+  AND valid_to IS NULL
   AND ROUND((selling_price * 0.95)::numeric, 2) <= mrp
-RETURNING product_id, sku, mrp, selling_price;
+RETURNING product_id, mrp, selling_price;
 ROLLBACK;
 
 -- Q03 | Difficulty: Medium | Topic: INSERT ... SELECT (SCD Type 2 Price Revision)
@@ -276,18 +280,19 @@ ORDER BY event_time DESC
 LIMIT 40;
 
 -- Q16 | Difficulty: Medium | Topic: Subquery in WHERE (Scalar/Aggregate)
--- Business question: Which products have a selling price above the overall catalogue average?
+-- Business question: Which products have a current selling price above the overall catalogue average?
 SELECT
   p.product_id,
   p.sku,
   p.name,
-  p.selling_price,
-  p.mrp
+  pp.selling_price,
+  pp.mrp
 FROM core.products p
-WHERE p.selling_price > (
-  SELECT AVG(selling_price) FROM core.products
+INNER JOIN core.product_prices pp ON pp.product_id = p.product_id AND pp.valid_to IS NULL
+WHERE pp.selling_price > (
+  SELECT AVG(selling_price) FROM core.product_prices WHERE valid_to IS NULL
 )
-ORDER BY p.selling_price DESC
+ORDER BY pp.selling_price DESC
 LIMIT 30;
 
 -- Q17 | Difficulty: Medium | Topic: Subquery in FROM (Derived Table)
@@ -296,17 +301,19 @@ SELECT
   p.sku,
   p.name AS product_name,
   c.name AS category_name,
-  p.selling_price,
+  pp.selling_price,
   ROUND(cat_avg.avg_price, 2) AS category_avg_price
 FROM core.products p
-INNER JOIN core.categories c ON c.category_id = p.category_id
+INNER JOIN core.categories c      ON c.category_id  = p.category_id
+INNER JOIN core.product_prices pp ON pp.product_id  = p.product_id AND pp.valid_to IS NULL
 INNER JOIN (
-  SELECT category_id, AVG(selling_price) AS avg_price
-  FROM core.products
-  GROUP BY category_id
+  SELECT p2.category_id, AVG(pp2.selling_price) AS avg_price
+  FROM core.products p2
+  INNER JOIN core.product_prices pp2 ON pp2.product_id = p2.product_id AND pp2.valid_to IS NULL
+  GROUP BY p2.category_id
 ) cat_avg ON cat_avg.category_id = p.category_id
-WHERE p.selling_price > cat_avg.avg_price
-ORDER BY (p.selling_price - cat_avg.avg_price) DESC
+WHERE pp.selling_price > cat_avg.avg_price
+ORDER BY (pp.selling_price - cat_avg.avg_price) DESC
 LIMIT 40;
 
 -- Q18 | Difficulty: Medium | Topic: Subquery in SELECT (Business Q18 point-in-time lookup)
@@ -315,7 +322,7 @@ SELECT
   p.product_id,
   p.sku,
   p.name,
-  p.selling_price AS current_price,
+  cur_pp.selling_price AS current_price,
   (
     SELECT pp.selling_price
     FROM core.product_prices pp
@@ -325,6 +332,7 @@ SELECT
     LIMIT 1
   ) AS price_on_2026_05_15
 FROM core.products p
+INNER JOIN core.product_prices cur_pp ON cur_pp.product_id = p.product_id AND cur_pp.valid_to IS NULL
 ORDER BY p.product_id
 LIMIT 30;
 
@@ -431,8 +439,9 @@ SELECT
   p.product_id,
   p.sku,
   p.name,
-  p.selling_price
+  pp.selling_price
 FROM core.products p
+LEFT JOIN core.product_prices pp ON pp.product_id = p.product_id AND pp.valid_to IS NULL
 WHERE NOT EXISTS (
   SELECT 1
   FROM core.order_items oi

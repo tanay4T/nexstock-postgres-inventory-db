@@ -122,11 +122,11 @@ Full list: [docs/01_requirements.md](docs/01_requirements.md)
 - [x] Views, materialized views, functions, procedures, triggers
 - [x] ACID transactions and concurrency demos (isolation levels, locks, deadlock)
 - [x] Index strategy with before/after `EXPLAIN ANALYZE` benchmarks
-- [ ] Idempotent ETL with rejects table and run log
+- [x] Idempotent ETL with rejects table and run log
 - [x] SCD Type 2 price and supplier history
-- [ ] RBAC and row-level security
-- [ ] Star schema and OLAP queries
-- [ ] Backup, restore and point-in-time recovery runbook
+- [x] RBAC and row-level security
+- [x] Star schema and OLAP queries
+- [x] Backup, restore and point-in-time recovery runbook
 - [ ] pgTAP test suite running in CI
 
 ## Progress
@@ -137,7 +137,7 @@ Full list: [docs/01_requirements.md](docs/01_requirements.md)
 | 2. Build | 4–8 | Done (`v0.1` — 1M rows, queries 1–40) |
 | 3. Advanced SQL | 9–15 | Done (`v0.2` — automation, E2E workflow, queries 41–75) |
 | 4. Performance and concurrency | 16–20 | Done (`v0.3` — benchmarks, concurrency, `pgbench`) |
-| 5. Data engineering and security | 21–26 | Not started |
+| 5. Data engineering and security | 21–26 | Done (`v0.4` — ETL, DQ, SCD2, RBAC/RLS, star schema, PITR) |
 | 6. Testing and finalization | 27–30 | Not started |
 
 ## Business questions answered
@@ -167,11 +167,44 @@ The query library is organised around 20 business questions, for example:
 - [Phase 4 Index Strategy](docs/index_strategy.md)
 - [Phase 4 Optimization & Pruning Log](docs/optimization_log.md)
 - [Phase 4 Master Benchmark & Concurrency Report](docs/benchmark_report.md)
-- Recovery runbook (coming soon)
+- [SCD Type 2 & Data Quality Queries (Q76–Q80)](sql/queries/06_scd2_dq_queries.sql)
+- [OLAP Star Schema Queries (Q81–Q92)](sql/queries/07_olap_star_queries.sql)
+- [Security & Access Control Model](docs/security_model.md)
+- [Privilege Matrix & RLS Policies](docs/privilege_matrix.md)
+- [Backup, Restore & PITR Recovery Runbook](docs/runbooks/recovery_runbook.md)
 
 ### `pgbench` Throughput & Latency (`v0.3`)
 
 ![pgbench TPS and Latency Chart](docs/bench/pgbench_tps_latency.png)
+
+### Phase 5 Evidence (`v0.4`)
+
+- **Idempotent ETL (`python/etl.py`):** Loads `data/raw/products_dirty.csv` (`290` rows → `100` valid loaded, `190` rejected matching the manifest oracle); rerun with `--force` produces `inserted=0, updated=0, unchanged=100`, and 3 edited names yield `updated=3, unchanged=97`.
+- **Data Quality (`audit.v_dq_score`):** 15 rules across 6 dimensions scoring **`100.00%`** across all 9 monitored `core` tables (dropping to `99.97%` on `core.customers` when 20 bad rows are injected in rollback test).
+- **RBAC & RLS:** 4 group roles (`nx_admin`, `nx_analyst`, `nx_warehouse_clerk`, `nx_readonly`), 10 RLS policies (`1.15 ms` vs `1.03 ms` superuser on 1M-row ledger), and `analytics.v_customers_masked` PII masking.
+- **Star Schema (`analytics`):** `fact_sales` (`441,410` delivered rows) reconciles to the exact rupee (`91,139,246.02 INR`) with OLTP and accelerates monthly L1-category/store aggregation from **`662.19 ms`** (OLTP) to **`93.22 ms`** (star) and **`0.20 ms`** (star MV).
+
+```mermaid
+erDiagram
+    dim_date ||--o{ fact_sales : date_key
+    dim_product ||--o{ fact_sales : product_key
+    dim_warehouse ||--o{ fact_sales : warehouse_key
+    dim_customer ||--o{ fact_sales : customer_key
+    dim_warehouse ||--o{ fact_inventory_snapshot : warehouse_key
+    dim_product ||--o{ fact_inventory_snapshot : product_key
+    dim_date ||--o{ fact_inventory_snapshot : date_key
+    dim_supplier ||--o{ fact_purchase_order_line : supplier_key
+    dim_warehouse ||--o{ fact_purchase_order_line : warehouse_key
+    dim_product ||--o{ fact_purchase_order_line : product_key
+```
+
+| Recovery Metric | Measured (`v0.4`) |
+| --- | --- |
+| Logical dump (`pg_dump -Fc`) | `4.95 s` (`37 MB`) |
+| Logical restore (`pg_restore -j 4`) | `2.91 s` (100% row-count match) |
+| Physical base backup (`pg_basebackup`) | `1.47 s` (`556 MB`, `pg_verifybackup` OK) |
+| **PITR RTO** (start → promoted & writable) | **`3.87 s`** |
+| **PITR RPO** (`archive_timeout = 60`) | **`<= 60 s`** |
 
 ## Lessons learned
 
