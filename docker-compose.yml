@@ -18,7 +18,7 @@ services:
   pgadmin:
     image: dpage/pgadmin4
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@nexstock.local
+      PGADMIN_DEFAULT_EMAIL: admin@nexstock.com
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
       - "5050:80"
