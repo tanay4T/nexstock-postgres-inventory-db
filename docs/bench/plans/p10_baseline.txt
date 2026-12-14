@@ -1,0 +1,31 @@
+Sort  (cost=144.45..144.60 rows=60 width=71) (actual time=1.128..1.131 rows=60 loops=1)
+  Sort Key: (count(*) FILTER (WHERE ((g.received_at)::date > po.expected_delivery_date))) DESC
+  Sort Method: quicksort  Memory: 29kB
+  Buffers: shared hit=41
+  ->  HashAggregate  (cost=141.78..142.68 rows=60 width=71) (actual time=1.098..1.113 rows=60 loops=1)
+        Group Key: s.supplier_id
+        Batches: 1  Memory Usage: 32kB
+        Buffers: shared hit=41
+        ->  Hash Join  (cost=60.96..107.46 rows=1716 width=43) (actual time=0.231..0.635 rows=1716 loops=1)
+              Hash Cond: (po.supplier_id = s.supplier_id)
+              Buffers: shared hit=41
+              ->  Hash Join  (cost=58.61..100.29 rows=1716 width=16) (actual time=0.214..0.475 rows=1716 loops=1)
+                    Hash Cond: (g.po_id = po.po_id)
+                    Buffers: shared hit=40
+                    ->  Seq Scan on grns g  (cost=0.00..37.16 rows=1716 width=16) (actual time=0.001..0.062 rows=1716 loops=1)
+                          Buffers: shared hit=20
+                    ->  Hash  (cost=37.16..37.16 rows=1716 width=16) (actual time=0.212..0.212 rows=1716 loops=1)
+                          Buckets: 2048  Batches: 1  Memory Usage: 97kB
+                          Buffers: shared hit=20
+                          ->  Seq Scan on purchase_orders po  (cost=0.00..37.16 rows=1716 width=16) (actual time=0.001..0.099 rows=1716 loops=1)
+                                Buffers: shared hit=20
+              ->  Hash  (cost=1.60..1.60 rows=60 width=31) (actual time=0.010..0.010 rows=60 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 12kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on suppliers s  (cost=0.00..1.60 rows=60 width=31) (actual time=0.002..0.005 rows=60 loops=1)
+                          Buffers: shared hit=1
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning:
+  Buffers: shared hit=13
+Planning Time: 0.110 ms
+Execution Time: 1.156 ms

@@ -1,0 +1,7 @@
+Index Only Scan using idx_sl_product_cov on stock_levels  (cost=0.41..2.93 rows=18 width=8) (actual time=0.004..0.005 rows=10 loops=1)
+  Index Cond: (product_id = 42)
+  Heap Fetches: 0
+  Buffers: shared hit=4
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.022 ms
+Execution Time: 0.010 ms

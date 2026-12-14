@@ -49,7 +49,7 @@ Write-Host "Seeding ~1M rows via Python COPY (before indexes & triggers)..." -Fo
 python python\seed_data.py
 if ($LASTEXITCODE -ne 0) { throw "seed_data.py failed" }
 
-foreach ($dir in @("sql\02_constraints", "sql\05_views", "sql\03_functions", "sql\04_triggers")) {
+foreach ($dir in @("sql\02_constraints", "sql\08_indexes", "sql\05_views", "sql\03_functions", "sql\04_triggers")) {
     Get-ChildItem -Path "$dir\*.sql" | Sort-Object Name | ForEach-Object {
         Write-Host "Applying $($_.FullName)..." -ForegroundColor Green
         Invoke-PsqlFile -FilePath $_.FullName

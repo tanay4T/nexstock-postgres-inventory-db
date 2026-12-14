@@ -1,0 +1,6 @@
+Index Scan using stock_levels_pkey on stock_levels  (cost=0.29..768.56 rows=18 width=8) (actual time=0.004..0.319 rows=10 loops=1)
+  Index Cond: (product_id = 42)
+  Buffers: shared hit=300
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.018 ms
+Execution Time: 0.324 ms

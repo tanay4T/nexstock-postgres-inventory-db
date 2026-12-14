@@ -1,0 +1,6 @@
+Index Scan using idx_order_items_order on order_items oi  (cost=0.42..2.67 rows=3 width=26) (actual time=0.004..0.004 rows=3 loops=1)
+  Index Cond: (order_id = 75000)
+  Buffers: shared hit=4
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.018 ms
+Execution Time: 0.019 ms

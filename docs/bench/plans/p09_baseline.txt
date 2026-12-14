@@ -1,0 +1,31 @@
+Limit  (cost=14326.07..14326.20 rows=50 width=50) (actual time=50.068..50.074 rows=50 loops=1)
+  Buffers: shared hit=6281
+  ->  Sort  (cost=14326.07..14330.63 rows=1823 width=50) (actual time=50.066..50.070 rows=50 loops=1)
+        Sort Key: p.product_id
+        Sort Method: top-N heapsort  Memory: 33kB
+        Buffers: shared hit=6281
+        ->  Hash Right Anti Join  (cost=4640.75..14265.51 rows=1823 width=50) (actual time=49.810..49.911 rows=1762 loops=1)
+              Hash Cond: (oi.product_id = p.product_id)
+              Buffers: shared hit=6281
+              ->  Hash Join  (cost=4253.25..13587.85 rows=41513 width=4) (actual time=41.736..46.822 rows=41231 loops=1)
+                    Hash Cond: (oi.order_id = o.order_id)
+                    Buffers: shared hit=5961
+                    ->  Seq Scan on order_items oi  (cost=0.00..8175.29 rows=441629 width=12) (actual time=0.004..15.087 rows=441629 loops=1)
+                          Buffers: shared hit=3759
+                    ->  Hash  (cost=4077.00..4077.00 rows=14100 width=8) (actual time=8.784..8.785 rows=14008 loops=1)
+                          Buckets: 16384  Batches: 1  Memory Usage: 676kB
+                          Buffers: shared hit=2202
+                          ->  Seq Scan on orders o  (cost=0.00..4077.00 rows=14100 width=8) (actual time=6.957..8.004 rows=14008 loops=1)
+                                Filter: (placed_at >= '2026-12-01 00:00:00+00'::timestamp with time zone)
+                                Rows Removed by Filter: 135992
+                                Buffers: shared hit=2202
+              ->  Hash  (cost=350.00..350.00 rows=3000 width=50) (actual time=0.667..0.668 rows=3000 loops=1)
+                    Buckets: 4096  Batches: 1  Memory Usage: 274kB
+                    Buffers: shared hit=320
+                    ->  Seq Scan on products p  (cost=0.00..350.00 rows=3000 width=50) (actual time=0.034..0.353 rows=3000 loops=1)
+                          Buffers: shared hit=320
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning:
+  Buffers: shared hit=15
+Planning Time: 0.145 ms
+Execution Time: 50.095 ms

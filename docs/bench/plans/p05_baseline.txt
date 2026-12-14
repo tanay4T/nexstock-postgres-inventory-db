@@ -1,0 +1,13 @@
+Limit  (cost=4452.01..4452.02 rows=1 width=41) (actual time=8.596..8.597 rows=0 loops=1)
+  Buffers: shared hit=2202
+  ->  Sort  (cost=4452.01..4452.02 rows=1 width=41) (actual time=8.595..8.596 rows=0 loops=1)
+        Sort Key: placed_at
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=2202
+        ->  Seq Scan on orders  (cost=0.00..4452.00 rows=1 width=41) (actual time=8.592..8.593 rows=0 loops=1)
+              Filter: (((status)::text = ANY ('{PLACED,PACKED}'::text[])) AND (warehouse_id = 3))
+              Rows Removed by Filter: 150000
+              Buffers: shared hit=2202
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.051 ms
+Execution Time: 8.607 ms

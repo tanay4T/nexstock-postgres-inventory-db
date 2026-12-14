@@ -1,0 +1,11 @@
+Incremental Sort  (cost=2.65..2.70 rows=2 width=28) (actual time=0.006..0.006 rows=0 loops=1)
+  Sort Key: stock_movements.moved_at DESC, stock_movements.movement_id DESC
+  Presorted Key: stock_movements.moved_at
+  Full-sort Groups: 1  Sort Method: quicksort  Average Memory: 25kB  Peak Memory: 25kB
+  Buffers: shared hit=3
+  ->  Index Scan using stock_movements_2026_11_warehouse_id_product_id_moved_at_idx on stock_movements_2026_11 stock_movements  (cost=0.42..2.64 rows=1 width=28) (actual time=0.004..0.005 rows=0 loops=1)
+        Index Cond: ((warehouse_id = 2) AND (product_id = 42) AND (moved_at >= '2026-11-01 00:00:00+00'::timestamp with time zone) AND (moved_at < '2026-12-01 00:00:00+00'::timestamp with time zone))
+        Buffers: shared hit=3
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.078 ms
+Execution Time: 0.012 ms

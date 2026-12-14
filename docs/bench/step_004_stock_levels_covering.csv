@@ -1,0 +1,11 @@
+query,median_ms,shared_hit,shared_read,top_node
+p01_stock_by_product,0.01,4,0,Index Only Scan
+p02_ledger_30d,0.01,3,0,Incremental Sort -> Index Scan
+p03_customer_last_10_orders,0.01,4,0,Limit -> Index Scan
+p04_order_line_items,0.02,4,0,Index Scan
+p05_open_orders_picker_queue,0.01,1,0,Limit -> Index Scan
+p06_top10_products_store_month,9.35,5020,0,Limit -> Sort
+p07_expiring_batches_7d,1.22,272,0,Sort -> Seq Scan
+p08_customer_by_lower_email,8.99,570,0,Seq Scan
+p09_dead_stock_not_exists,31.43,134823,0,Limit -> Merge Join
+p10_supplier_late_deliveries,0.98,41,0,Sort -> Aggregate

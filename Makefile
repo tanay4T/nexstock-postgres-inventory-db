@@ -24,9 +24,13 @@ build: up
 		echo "Applying $$f..."; \
 		$(PSQL) < "$$f"; \
 	done
+	@for f in sql/02_constraints/*.sql; do \
+		echo "Applying $$f..."; \
+		$(PSQL) < "$$f"; \
+	done
 
 indexes:
-	@for f in sql/02_constraints/*.sql; do \
+	@for f in sql/08_indexes/*.sql; do \
 		echo "Applying $$f..."; \
 		$(PSQL) < "$$f"; \
 	done
@@ -56,16 +60,18 @@ seed:
 	$(MAKE) views
 	$(MAKE) functions
 	$(MAKE) triggers
-	$(PSQL) -c "ANALYZE;"
+	$(PSQL) -c "VACUUM ANALYZE;"
 
 test:
 	$(PSQL) < sql/tests/day04_negative_tests.sql
 	$(PSQL) < sql/tests/day09_to_14_tests.sql
 	$(PSQL) < sql/tests/e2e_flow.sql
 	$(PSQL) < sql/tests/sanity.sql
+	$(PYTHON) python/concurrency_demos.py
 
 dict:
 	$(PYTHON) python/generate_data_dictionary.py
 
 bench:
-	@echo "Planned for Phase 4 (Days 16-20): run EXPLAIN ANALYZE benchmark queries."
+	$(PYTHON) python/bench.py after_indexes --save-plans
+	$(PYTHON) python/run_pgbench.py

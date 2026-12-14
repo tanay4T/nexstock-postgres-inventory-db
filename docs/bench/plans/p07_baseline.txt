@@ -1,0 +1,11 @@
+Sort  (cost=739.17..742.81 rows=1457 width=33) (actual time=1.089..1.134 rows=1476 loops=1)
+  Sort Key: expiry_date
+  Sort Method: quicksort  Memory: 141kB
+  Buffers: shared hit=272
+  ->  Seq Scan on batches  (cost=0.00..662.62 rows=1457 width=33) (actual time=0.005..0.931 rows=1476 loops=1)
+        Filter: ((expiry_date >= '2026-12-26'::date) AND (expiry_date <= '2027-01-05'::date))
+        Rows Removed by Filter: 24565
+        Buffers: shared hit=272
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.029 ms
+Execution Time: 1.189 ms

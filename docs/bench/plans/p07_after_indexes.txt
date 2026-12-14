@@ -1,0 +1,6 @@
+Index Scan using idx_batches_expiry on batches  (cost=0.29..271.40 rows=1457 width=33) (actual time=0.004..0.284 rows=1476 loops=1)
+  Index Cond: ((expiry_date >= '2026-12-26'::date) AND (expiry_date <= '2027-01-05'::date))
+  Buffers: shared hit=598
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.031 ms
+Execution Time: 0.325 ms

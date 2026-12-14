@@ -1,0 +1,6 @@
+Index Scan using idx_customers_email_lower on customers  (cost=0.41..2.63 rows=1 width=51) (actual time=0.008..0.008 rows=1 loops=1)
+  Index Cond: (lower((email)::text) = 'cust12345@nexstock.in'::text)
+  Buffers: shared hit=4
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.023 ms
+Execution Time: 0.014 ms

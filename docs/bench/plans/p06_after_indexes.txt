@@ -1,0 +1,29 @@
+Limit  (cost=2465.31..2465.33 rows=10 width=40) (actual time=1.788..1.790 rows=10 loops=1)
+  Buffers: shared hit=3043
+  ->  Sort  (cost=2465.31..2468.30 rows=1196 width=40) (actual time=1.788..1.789 rows=10 loops=1)
+        Sort Key: (sum(((oi.quantity)::numeric * (oi.unit_price)::numeric))) DESC
+        Sort Method: top-N heapsort  Memory: 25kB
+        Buffers: shared hit=3043
+        ->  HashAggregate  (cost=2424.51..2439.46 rows=1196 width=40) (actual time=1.669..1.740 rows=548 loops=1)
+              Group Key: oi.product_id
+              Batches: 1  Memory Usage: 321kB
+              Buffers: shared hit=3043
+              ->  Nested Loop  (cost=17.37..2402.72 rows=2179 width=18) (actual time=0.050..1.219 rows=2215 loops=1)
+                    Buffers: shared hit=3043
+                    ->  Bitmap Heap Scan on orders o  (cost=16.94..724.42 rows=740 width=12) (actual time=0.046..0.256 rows=702 loops=1)
+                          Recheck Cond: ((warehouse_id = 3) AND (placed_at >= '2026-11-01 00:00:00+00'::timestamp with time zone) AND (placed_at < '2026-12-01 00:00:00+00'::timestamp with time zone))
+                          Filter: ((status)::text <> 'CANCELLED'::text)
+                          Rows Removed by Filter: 36
+                          Heap Blocks: exact=217
+                          Buffers: shared hit=226
+                          ->  Bitmap Index Scan on idx_orders_wh_placed  (cost=0.00..16.76 rows=779 width=0) (actual time=0.030..0.030 rows=738 loops=1)
+                                Index Cond: ((warehouse_id = 3) AND (placed_at >= '2026-11-01 00:00:00+00'::timestamp with time zone) AND (placed_at < '2026-12-01 00:00:00+00'::timestamp with time zone))
+                                Buffers: shared hit=9
+                    ->  Index Scan using idx_order_items_order on order_items oi  (cost=0.42..2.24 rows=3 width=22) (actual time=0.001..0.001 rows=3 loops=702)
+                          Index Cond: (order_id = o.order_id)
+                          Buffers: shared hit=2817
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning:
+  Buffers: shared hit=16
+Planning Time: 0.174 ms
+Execution Time: 1.808 ms

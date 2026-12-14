@@ -1,0 +1,32 @@
+Limit  (cost=1001.16..3178.68 rows=50 width=50) (actual time=21.041..26.249 rows=50 loops=1)
+  Buffers: shared hit=107321
+  ->  Merge Anti Join  (cost=1001.16..79566.12 rows=1804 width=50) (actual time=21.040..26.244 rows=50 loops=1)
+        Merge Cond: (p.product_id = oi.product_id)
+        Buffers: shared hit=107321
+        ->  Index Scan using products_pkey on products p  (cost=0.28..386.30 rows=3000 width=50) (actual time=0.006..0.022 rows=94 loops=1)
+              Buffers: shared hit=10
+        ->  Gather Merge  (cost=1000.88..78676.88 rows=39635 width=4) (actual time=21.029..26.159 rows=1542 loops=1)
+              Workers Planned: 2
+              Workers Launched: 2
+              Buffers: shared hit=107311
+              ->  Nested Loop  (cost=0.85..73102.00 rows=16515 width=4) (actual time=1.070..14.113 rows=704 loops=3)
+                    Buffers: shared hit=107311
+                    ->  Parallel Index Scan using idx_order_items_product on order_items oi  (cost=0.42..8618.93 rows=184012 width=12) (actual time=0.020..3.411 rows=7715 loops=3)
+                          Buffers: shared hit=19773
+                    ->  Memoize  (cost=0.43..0.46 rows=1 width=8) (actual time=0.001..0.001 rows=0 loops=23146)
+                          Cache Key: oi.order_id
+                          Cache Mode: logical
+                          Hits: 73  Misses: 2215  Evictions: 0  Overflows: 0  Memory Usage: 160kB
+                          Buffers: shared hit=87538
+                          Worker 0:  Hits: 629  Misses: 10127  Evictions: 0  Overflows: 0  Memory Usage: 734kB
+                          Worker 1:  Hits: 560  Misses: 9542  Evictions: 0  Overflows: 0  Memory Usage: 723kB
+                          ->  Index Scan using orders_pkey on orders o  (cost=0.42..0.45 rows=1 width=8) (actual time=0.001..0.001 rows=0 loops=21884)
+                                Index Cond: (order_id = oi.order_id)
+                                Filter: (placed_at >= '2026-12-01 00:00:00+00'::timestamp with time zone)
+                                Rows Removed by Filter: 1
+                                Buffers: shared hit=87538
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning:
+  Buffers: shared hit=31
+Planning Time: 0.207 ms
+Execution Time: 26.637 ms

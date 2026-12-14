@@ -1,0 +1,8 @@
+Limit  (cost=0.42..5.95 rows=4 width=48) (actual time=0.006..0.007 rows=1 loops=1)
+  Buffers: shared hit=4
+  ->  Index Scan using idx_orders_customer on orders  (cost=0.42..5.95 rows=4 width=48) (actual time=0.006..0.006 rows=1 loops=1)
+        Index Cond: (customer_id = 12345)
+        Buffers: shared hit=4
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.040 ms
+Execution Time: 0.013 ms

@@ -1,0 +1,13 @@
+Limit  (cost=4077.04..4077.05 rows=4 width=47) (actual time=4.630..4.631 rows=1 loops=1)
+  Buffers: shared hit=2202
+  ->  Sort  (cost=4077.04..4077.05 rows=4 width=47) (actual time=4.629..4.630 rows=1 loops=1)
+        Sort Key: placed_at DESC
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=2202
+        ->  Seq Scan on orders  (cost=0.00..4077.00 rows=4 width=47) (actual time=4.032..4.625 rows=1 loops=1)
+              Filter: (customer_id = 12345)
+              Rows Removed by Filter: 149999
+              Buffers: shared hit=2202
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.042 ms
+Execution Time: 4.641 ms

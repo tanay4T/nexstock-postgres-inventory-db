@@ -1,0 +1,8 @@
+Limit  (cost=0.12..2.34 rows=1 width=42) (actual time=0.003..0.003 rows=0 loops=1)
+  Buffers: shared hit=1
+  ->  Index Scan using idx_orders_open on orders  (cost=0.12..2.34 rows=1 width=42) (actual time=0.002..0.002 rows=0 loops=1)
+        Index Cond: (warehouse_id = 3)
+        Buffers: shared hit=1
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.053 ms
+Execution Time: 0.008 ms

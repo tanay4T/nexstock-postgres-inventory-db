@@ -117,11 +117,11 @@ Full list: [docs/01_requirements.md](docs/01_requirements.md)
 ## Features
 
 - [x] Normalized design (UNF to BCNF) with documented decisions
-- [ ] Partitioned 1M-row transaction table with proven partition pruning
+- [x] Partitioned 1M-row transaction table with proven partition pruning
 - [x] 75+ documented queries (joins, CTEs, recursive CTEs, window functions, ROLLUP/CUBE)
 - [x] Views, materialized views, functions, procedures, triggers
-- [ ] ACID transactions and concurrency demos (isolation levels, locks, deadlock)
-- [ ] Index strategy with before/after `EXPLAIN ANALYZE` benchmarks
+- [x] ACID transactions and concurrency demos (isolation levels, locks, deadlock)
+- [x] Index strategy with before/after `EXPLAIN ANALYZE` benchmarks
 - [ ] Idempotent ETL with rejects table and run log
 - [x] SCD Type 2 price and supplier history
 - [ ] RBAC and row-level security
@@ -136,7 +136,7 @@ Full list: [docs/01_requirements.md](docs/01_requirements.md)
 | 1. Design | 1–3 | Done |
 | 2. Build | 4–8 | Done (`v0.1` — 1M rows, queries 1–40) |
 | 3. Advanced SQL | 9–15 | Done (`v0.2` — automation, E2E workflow, queries 41–75) |
-| 4. Performance and concurrency | 16–20 | Not started |
+| 4. Performance and concurrency | 16–20 | Done (`v0.3` — benchmarks, concurrency, `pgbench`) |
 | 5. Data engineering and security | 21–26 | Not started |
 | 6. Testing and finalization | 27–30 | Not started |
 
@@ -163,8 +163,15 @@ The query library is organised around 20 business questions, for example:
 - [CTEs, Recursive CTEs & BOM (Q41–Q48)](sql/queries/03_ctes_recursive_bom.sql)
 - [Window Functions & ABC Pareto (Q49–Q60)](sql/queries/04_window_functions.sql)
 - [Advanced Business & Executive Queries (Q61–Q75)](sql/queries/05_advanced_business_queries.sql)
-- [Benchmark report (MV speedup & search evidence)](docs/benchmarks.md)
+- [Benchmark report (Phase 3 MV & search)](docs/benchmarks.md)
+- [Phase 4 Index Strategy](docs/index_strategy.md)
+- [Phase 4 Optimization & Pruning Log](docs/optimization_log.md)
+- [Phase 4 Master Benchmark & Concurrency Report](docs/benchmark_report.md)
 - Recovery runbook (coming soon)
+
+### `pgbench` Throughput & Latency (`v0.3`)
+
+![pgbench TPS and Latency Chart](docs/bench/pgbench_tps_latency.png)
 
 ## Lessons learned
 

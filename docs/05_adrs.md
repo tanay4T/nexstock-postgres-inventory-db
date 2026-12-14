@@ -142,3 +142,37 @@ Short records capturing deliberate physical design and denormalization choices f
 - **Consequences:**
   - *Pros:* Bulk seeding 1M rows completes in ~50s, secondary indexes build in a single sequential pass, and `stock_levels` reconciles 100% with the ledger on fresh-clone builds.
   - *Cons:* Build scripts (`Makefile`, `scripts/run_phase3.ps1`) must strictly preserve this step ordering.
+
+---
+
+## ADR-013: Targeted Secondary Index Set (Partial, Covering, Composite, Expression) Over Blanket Indexing
+
+- **Status:** Accepted (Phase 4)
+- **Context:** Adding 4 B-tree indexes to a 100k-row `stock_movements` batch increased insert latency by **5.25x** (`91.7 ms` → `481.4 ms`), while low-selectivity (`movement_type`) and small-table (`purchase_orders`) indexes went unused.
+- **Decision:** Deploy only workload-proven indexes in `sql/08_indexes/`: foreign-key indexes (`orders.customer_id`, `order_items.order_id`, `order_items.product_id`), composite `(warehouse_id, product_id, moved_at DESC)` on the partitioned ledger, partial `idx_orders_open` (`16 kB`), covering `idx_sl_product_cov` (`Heap Fetches: 0`), `lower(email)` expression index, `batches(expiry_date)`, and keyset `(warehouse_id, placed_at DESC, order_id DESC)`.
+- **Consequences:**
+  - *Pros:* `pgbench` throughput improved `9.1x`–`25.1x` (`1,705`–`5,032 TPS`) with minimal storage footprint.
+  - *Cons:* Future queries on new columns must justify their write amplification via `EXPLAIN (ANALYZE, BUFFERS)` and `pg_stat_user_indexes`.
+
+---
+
+## ADR-014: `READ COMMITTED` + Explicit `FOR UPDATE` Lock Ordering for `core.place_order`
+
+- **Status:** Accepted (Phase 4)
+- **Context:** Choosing an isolation level for `core.place_order` trades off serialization retries against concurrency correctness.
+- **Decision:** Keep PostgreSQL's default `READ COMMITTED` combined with deterministic `ORDER BY product_id` + `SELECT ... FOR UPDATE OF sl` FEFO batch locking inside `core.place_order`, rather than running every checkout under `SERIALIZABLE`.
+- **Alternatives Considered:** `SERIALIZABLE` with client-side retry loops on every order (causes frequent `40001` aborts on hot Zipfian SKUs, as seen in our 20-thread test requiring 29 retries).
+- **Consequences:**
+  - *Pros:* Zero `40001` retry storms, zero deadlocks under opposite-order baskets, and verified **0 oversells** across 50 concurrent threads (`20` units → `20` succeeded, `30` failed cleanly).
+  - *Cons:* Requires all stock-consuming code paths to go through `place_order` (or respect `product_id` lock ordering) to guarantee deadlock freedom.
+
+---
+
+## ADR-015: Aggressive Autovacuum Scale Factor (`0.02`) on `core.stock_levels`
+
+- **Status:** Accepted (Phase 4)
+- **Context:** Every `SALE`, `PURCHASE_RECEIPT`, and `RETURN` updates `core.stock_levels` (`57,163` rows) via `apply_stock_movement()`. Under PostgreSQL's default `autovacuum_vacuum_scale_factor = 0.20`, ~11,400 dead tuples accumulate before vacuum runs, degrading `Index Only Scan` visibility maps (`Heap Fetches > 0`).
+- **Decision:** Configure `ALTER TABLE core.stock_levels SET (autovacuum_vacuum_scale_factor = 0.02);` (included in `sql/08_indexes/008_keyset_pagination.sql` / maintenance tuning).
+- **Consequences:**
+  - *Pros:* Keeps dead tuples low (`772` dead tuples after full `pgbench` load) and preserves `Heap Fetches: 0` on `idx_sl_product_cov`.
+  - *Cons:* Slightly higher background autovacuum CPU/I/O on `stock_levels`, negligible at ~57k rows.

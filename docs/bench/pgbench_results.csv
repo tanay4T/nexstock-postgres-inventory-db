@@ -1,0 +1,13 @@
+profile,clients,tps,avg_latency_ms,transactions,failed_transactions
+baseline,1,67.87,14.73,1018,0
+baseline,4,251.63,15.9,3777,0
+baseline,8,395.77,20.21,5942,0
+baseline,16,523.67,30.55,7866,0
+baseline,32,550.86,58.09,8278,0
+baseline,64,547.27,116.94,8230,0
+indexed,1,1705.18,0.59,25579,0
+indexed,4,3858.12,1.04,57872,0
+indexed,8,4591.01,1.74,68859,0
+indexed,16,5032.02,3.18,75468,0
+indexed,32,5027.15,6.37,75377,0
+indexed,64,4956.54,12.91,74116,0

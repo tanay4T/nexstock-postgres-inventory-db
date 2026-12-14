@@ -1,0 +1,7 @@
+Seq Scan on customers  (cost=0.00..1320.00 rows=250 width=51) (actual time=2.095..8.664 rows=1 loops=1)
+  Filter: (lower((email)::text) = 'cust12345@nexstock.in'::text)
+  Rows Removed by Filter: 49999
+  Buffers: shared hit=570
+Settings: effective_cache_size = '1GB', work_mem = '32MB', random_page_cost = '1.1'
+Planning Time: 0.039 ms
+Execution Time: 8.673 ms
