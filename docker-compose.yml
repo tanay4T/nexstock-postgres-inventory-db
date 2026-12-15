@@ -2,7 +2,9 @@ name: nexstock
 
 services:
   db:
-    image: postgres:16
+    build: .
+    image: nexstock-db:16
+    env_file: .env
     command: >
       postgres
       -c shared_preload_libraries=pg_stat_statements
@@ -28,11 +30,12 @@ services:
       - pgbackups:/backups
       - pgarchive:/archive
       - ./sql:/sql:ro
+      - ./scripts:/scripts:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-nexstock} -d ${POSTGRES_DB:-nexstock}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER:-nexstock} -d $${POSTGRES_DB:-nexstock}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 
   pgadmin:
     image: dpage/pgadmin4

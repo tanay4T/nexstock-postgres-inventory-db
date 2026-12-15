@@ -117,6 +117,7 @@ Ran 15s prepared-mode runs (`-M prepared -n -f /sql/bench/read_mix.sql@9 -f /sql
 ## 8. Trade-offs & 100x Scale Plan
 
 - **Index Write Amplification:** Adding 4 B-tree indexes slowed 100k `stock_movements` inserts from **`91.70 ms` to `481.41 ms` (`5.25x`)**. Therefore, bulk ETL/seeding loads *before* building secondary indexes, and unused indexes (like `idx_po_supplier_expected`) are dropped.
+- **Star Schema vs Normalized OLTP Trade-off:** `analytics.fact_sales` accelerated monthly L1-category/store revenue rollup from **`662.19 ms` (OLTP) to `93.22 ms` (`7.1x`)** (`0.20 ms` via `mv_star_monthly_cat_sales`), at the cost of ETL refresh lag (`CALL analytics.load_star()`) and extra storage (`441,410` fact rows); conversely, single-order / customer point lookups (`P03`: `0.01 ms`, `P04`: `0.01 ms`) remain faster directly on indexed OLTP tables.
 - **At 100x Scale (~100M `stock_movements`, 2,000 dark stores):**
   - Place a PgBouncer connection pool in front of PostgreSQL capped near the 16–24 connection throughput knee rather than letting 500+ app threads thrash locks.
   - Sub-partition or hash-shard by `warehouse_id` / region, use `BRIN` on time-ordered archive partitions (`24 kB` vs `10 MB`), and stream cold partitions to object storage via `DETACH PARTITION`.

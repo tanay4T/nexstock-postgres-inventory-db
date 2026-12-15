@@ -9,6 +9,7 @@ from the ledger so inventory reconciles 100% with zero negative balances.
 
 from __future__ import annotations
 
+import argparse
 import csv
 import io
 import os
@@ -153,7 +154,7 @@ def open_db(dsn: str):
 SEED = 42
 DSN = os.getenv(
     "NEXSTOCK_DSN",
-    "postgresql://nexstock:nexstock_dev@localhost:5432/nexstock",
+    os.getenv("DATABASE_URL", "postgresql://nexstock:nexstock_dev@localhost:5432/nexstock"),
 )
 
 UTC = timezone.utc
@@ -509,13 +510,24 @@ def sample_order_timestamps(rng: np.random.Generator, count: int) -> list[dateti
     return timestamps
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Seed NexStock PostgreSQL database.")
+    parser.add_argument("--scale", type=float, default=1.0, help="Scale multiplier for row targets (1.0 ~= 1M movements).")
+    parser.add_argument("--seed", type=int, default=SEED, help="Random seed for reproducibility (default: 42).")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    scale = max(0.01, float(args.scale))
+    seed = int(args.seed)
+
     t0 = time.perf_counter()
-    random.seed(SEED)
-    rng = np.random.default_rng(SEED)
-    fake = _Faker("en_IN") if _Faker is not None else _LocalFaker(SEED)
+    random.seed(seed)
+    rng = np.random.default_rng(seed)
+    fake = _Faker("en_IN") if _Faker is not None else _LocalFaker(seed)
     if _Faker is not None:
-        _Faker.seed(SEED)
+        _Faker.seed(seed)
 
     with open_db(DSN) as conn:
         with conn.cursor() as cur:
@@ -685,8 +697,8 @@ def main() -> None:
                     cp.write_row(row)
             print(f"Loaded {num_suppliers} suppliers and {len(sp_rows)} supplier_product rows.")
 
-            # 5. Customers (50,000) & Addresses (60,000)
-            num_customers = 50000
+            # 5. Customers (50,000 * scale) & Addresses
+            num_customers = max(200, round(50000 * scale))
             first_names = [fake.first_name() for _ in range(400)]
             last_names = [fake.last_name() for _ in range(400)]
 
@@ -732,8 +744,8 @@ def main() -> None:
                         ))
             print(f"Loaded {num_customers} customers and {addr_id} addresses.")
 
-            # 6. Pre-generate 150,000 Order Blueprints (Zipf product skew + dead stock in last 30 days)
-            num_orders = 150000
+            # 6. Pre-generate 150,000 * scale Order Blueprints (Zipf product skew + dead stock in last 30 days)
+            num_orders = max(300, round(150000 * scale))
             order_timestamps = sample_order_timestamps(rng, num_orders)
 
             # Zipf popularity weights across 3,000 products; reserve last 150 products as dead stock in Dec 2026
@@ -746,7 +758,7 @@ def main() -> None:
             dec_probs = dec_weights / dec_weights.sum()
 
             # Ensure ~15% customers place strictly 1 order (Q9), rest repeat buyers
-            one_time_cutoff = 7500
+            one_time_cutoff = min(num_customers // 2, max(30, round(7500 * scale)))
             cust_pool_repeat = np.arange(one_time_cutoff + 1, num_customers + 1)
 
             orders_data: list[dict] = []
@@ -1159,15 +1171,16 @@ def main() -> None:
                 f"{len(payment_rows_out)} payments, {len(return_rows_out)} returns."
             )
 
-            # 10. Wastage & Adjustments up to ~1,000,000 total stock_movements
-            target_total_movements = 1000000
+            # 10. Wastage & Adjustments up to ~1,000,000 * scale total stock_movements
+            target_total_movements = max(2000, round(1000000 * scale))
+            adj_reserve = max(500, round(50000 * scale))
             wastage_rows: list[tuple] = []
             wastage_id = 0
             reasons = ["EXPIRED", "NEAR_EXPIRY", "DAMAGED", "THEFT"]
 
             # Generate wastage from remaining positive balances
             for (wh_id, pid), pool in wh_batches.items():
-                if len(movements_rows) >= target_total_movements - 50000:
+                if len(movements_rows) >= target_total_movements - adj_reserve:
                     break
                 pinfo = product_meta[pid - 1]
                 for b_entry in pool:
@@ -1182,7 +1195,7 @@ def main() -> None:
                             wh_id, pid, b_entry[0], "WASTAGE", -wqty,
                             "WASTAGE", wastage_id, wh_receiver_map[wh_id], rsn, w_dt,
                         ))
-                        if len(movements_rows) >= target_total_movements - 50000:
+                        if len(movements_rows) >= target_total_movements - adj_reserve:
                             break
 
             with cur.copy(

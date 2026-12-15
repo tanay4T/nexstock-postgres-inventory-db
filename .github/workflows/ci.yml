@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "Data scale (1.0 is ~1M ledger rows)"
+        default: "0.05"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Lint Python and shell scripts
+        run: |
+          pip install ruff
+          ruff check python
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck
+          fi
+          shellcheck scripts/*.sh
+      - name: Validate query library index (>= 75 unique queries)
+        run: |
+          python python/build_query_index.py --min-queries 75
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SCALE: ${{ inputs.scale || (github.event_name == 'schedule' && '1.0' || '0.05') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: python/requirements.txt
+      - run: pip install -r python/requirements.txt
+      - run: cp .env.example .env
+      - name: Clean-room build & seed (scale=${{ env.SCALE }})
+        run: make build SCALE=$SCALE
+      - name: Run pgTAP + pytest automated suite
+        run: make test 2>&1 | tee test-report.txt
+      - name: Show database log on failure
+        if: failure()
+        run: docker compose logs db | tail -200
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-report
+          path: test-report.txt

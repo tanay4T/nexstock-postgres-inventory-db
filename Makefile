@@ -1,94 +1,83 @@
-.PHONY: up down logs psql build schema functions seed triggers views indexes etl quality analytics security dq test dict bench backup restore-test
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
 
-DB_CONTAINER := db
+DC  := docker compose
+DBX := $(DC) exec -T db
 DB_USER := nexstock
 DB_NAME := nexstock
-PSQL := docker compose exec -T $(DB_CONTAINER) psql -U $(DB_USER) -d $(DB_NAME) -v ON_ERROR_STOP=1
+PSQL := $(DBX) psql -U $(DB_USER) -d $(DB_NAME) -v ON_ERROR_STOP=1
 PYTHON := python
+SCALE ?= 1.0
+SEED ?= 42
 
-up:
-	docker compose up -d
+.PHONY: up down logs psql reset schema seed post-seed build etl dq test test-support test-sql test-data test-py docs dict bench backup restore-test help
 
-down:
-	docker compose down
+up: ## Start database and pgAdmin containers
+	$(DC) up -d --wait
 
-logs:
-	docker compose logs -f
+down: ## Stop containers (preserve data volumes)
+	$(DC) down
 
-psql:
-	docker compose exec $(DB_CONTAINER) psql -U $(DB_USER) -d $(DB_NAME)
+logs: ## Tail container logs
+	$(DC) logs -f
 
-schema: up
-	@until docker compose exec -T $(DB_CONTAINER) pg_isready -U $(DB_USER) -d $(DB_NAME) >/dev/null 2>&1; do sleep 1; done
-	@for f in sql/01_schema/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
-	@for f in sql/02_constraints/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
+psql: ## Open interactive psql shell
+	$(DC) exec db psql -U $(DB_USER) -d $(DB_NAME)
 
-functions:
-	@for f in sql/03_functions/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
+reset: ## Destroy volumes and rebuild/start fresh database container with pgTAP
+	$(DC) down -v --remove-orphans
+	$(DC) up -d --build --wait
 
-triggers:
-	@for f in sql/04_triggers/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
+schema: ## Apply schema, constraints, functions, and ensure future partitions
+	$(DBX) bash /scripts/apply_sql.sh 01_schema 02_constraints 03_functions
+	$(PSQL) -c "SELECT core.ensure_partitions(CURRENT_DATE, 4);"
 
-views:
-	@for f in sql/05_views/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
+seed: ## Generate and COPY-load synthetic data (use SCALE=0.05 for fast CI)
+	$(PYTHON) python/generate_data.py --scale $(SCALE) --seed $(SEED)
 
-indexes:
-	@for f in sql/08_indexes/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
-
-etl-sql:
-	@for f in sql/09_etl/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
-
-quality:
-	@for f in sql/10_quality/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
-
-analytics:
-	@for f in sql/07_analytics/*.sql; do echo "Applying $$f..."; $(PSQL) < "$$f"; done
-
-security:
-	$(PYTHON) python/apply_security.py
-
-# Exact Phase 5 build order: security goes LAST
-build: schema functions
-	@echo "Core schema & functions built. Run 'make seed' next."
-
-seed:
-	$(PYTHON) python/seed_data.py
-	$(MAKE) triggers
-	$(MAKE) views
-	$(MAKE) indexes
-	$(MAKE) etl-sql
-	$(MAKE) quality
-	$(MAKE) analytics
-	$(MAKE) security
+post-seed: ## Apply triggers, views, indexes, ETL, DQ/SCD2, star schema, and security (last)
+	$(DBX) bash /scripts/apply_sql.sh 04_triggers 05_views 08_indexes 09_etl 10_quality 07_analytics 06_security
 	$(PSQL) -c "VACUUM ANALYZE;"
 
-etl:
+build: reset schema seed post-seed ## Fresh clone to a fully built, populated, and secured database
+
+etl: ## Generate dirty CSV and load via idempotent ETL CLI
 	$(PYTHON) python/make_dirty_data.py
 	$(PYTHON) python/etl.py load products data/raw/products_dirty.csv --force --max-reject-pct 80
 
-dq:
+dq: ## Run 15-rule data quality audit and print scores
 	$(PYTHON) python/etl.py dq
 
-test:
-	$(PSQL) < sql/tests/day04_negative_tests.sql
-	$(PSQL) < sql/tests/day09_to_14_tests.sql
-	$(PSQL) < sql/tests/e2e_flow.sql
-	$(PSQL) < sql/tests/day24_security_tests.sql
-	$(PSQL) < sql/tests/day25_star_reconciliation.sql
-	$(PSQL) < sql/tests/sanity.sql
-	$(PYTHON) python/concurrency_demos.py
-	$(PYTHON) -m pytest python/tests/test_etl.py -v
+test-support: ## Install pgTAP extension and test fixtures (never part of build)
+	$(DBX) bash -c 'for f in /sql/tests/support/*.sql; do psql -U $(DB_USER) -d $(DB_NAME) -v ON_ERROR_STOP=1 -q -f "$$f"; done'
 
-dict:
+test-sql: ## Run pgTAP unit and contract suites
+	$(DBX) bash -c 'pg_prove -U $(DB_USER) -d $(DB_NAME) /sql/tests/pgtap/*.sql'
+
+test-data: ## Run pgTAP read-only reconciliation checks on seeded data
+	$(DBX) bash -c 'pg_prove -U $(DB_USER) -d $(DB_NAME) /sql/tests/data/*.sql'
+
+test-py: ## Run pytest integration, concurrency, and oversell suites
+	$(PYTHON) -m pytest python/tests -v
+
+test: test-support test-sql test-data test-py ## Run full automated test pyramid (pgTAP + pytest)
+
+dict: ## Auto-generate docs/data_dictionary.md from database COMMENTs
 	$(PYTHON) python/generate_data_dictionary.py
 
-bench:
+docs: dict ## Generate data dictionary and query library index
+	$(PYTHON) python/build_query_index.py
+
+bench: ## Run EXPLAIN ANALYZE benchmark suite and pgbench
 	$(PYTHON) python/bench.py after_indexes --save-plans
 	$(PYTHON) python/run_pgbench.py
 
-backup:
+backup: ## Run pg_dump + pg_basebackup inside db container
 	bash scripts/backup.sh
 
-restore-test:
+restore-test: ## Verify pg_restore and live PITR recovery drill
 	bash scripts/verify_restore.sh
 	bash scripts/pitr_restore.sh
+
+help: ## Show available make targets
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'

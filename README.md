@@ -1,219 +1,171 @@
-# NexStock: Quick-Commerce Inventory Database
+# NexStock: Quick-Commerce Inventory Database (`v1.0`)
 
-A PostgreSQL database engineering project modelled on a quick-commerce "dark store" business (think Zepto, Blinkit or Instamart). It covers design, normalization, advanced SQL, performance tuning, concurrency, ETL, security, analytics and recovery on a dataset of about **1 million stock movements**.
+[![CI](https://github.com/tanay4T/nexstock-postgres-inventory-db/actions/workflows/ci.yml/badge.svg)](https://github.com/tanay4T/nexstock-postgres-inventory-db/actions/workflows/ci.yml)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)
 
-> **Status:** In progress. See the [progress tracker](#progress) below. This is a simplified learning model of how quick-commerce works, not any company's real system.
+A production-style PostgreSQL 16 database engineering project modelled on a quick-commerce "dark store" network (1 central hub + 20 dark stores). Covers BCNF schema design, monthly ledger partitioning, 92 documented SQL queries, `EXPLAIN (ANALYZE, BUFFERS)` indexing, MVCC/deadlock/oversell concurrency, idempotent CLI ETL, 15-rule Data Quality, SCD Type 2 history, RBAC + warehouse RLS + PII masking, a 3-fact star schema, WAL PITR recovery, and a 163-test `pgTAP` + `pytest` suite with GitHub Actions CI.
 
-## Why this project
+---
 
-Quick-commerce is a good fit for demonstrating SQL depth because it creates real database problems:
+## Headline Numbers (Measured)
 
-| Business reality | SQL skill demonstrated |
+- **Scale (`SCALE=1.0`, seed time `51.0 s`, full clean-room build + test `104.1 s`):** `1,000,000` `core.stock_movements` (monthly partitions, `0` default-partition spillover), `441,432` `order_items`, `150,000` `orders`, `50,000` `customers`, `57,262` `stock_levels`, `3,000` `products`, `60` documented tables across `4` schemas.
+- **Query & Throughput Speedup:** Up to **`908x`** single-query latency reduction (`P08`: `9.08 ms` → `0.01 ms`), **`108x`** materialized-view speedup (`460.67 ms` → `4.27 ms`), **`7.1x`** star-schema rollup (`662.19 ms` → `93.22 ms`, `0.20 ms` MV), and **`5,032 TPS`** peak (`16` clients, **`9.6x`** over baseline) in `pgbench`.
+- **Concurrency & Oversell Proof:** `40` concurrent buyers racing for `15` units (`pytest`) → **`15` succeeded, `0` negative balances**; `50` concurrent buyers for `20` units → **`20` succeeded, `30` failed cleanly**; deadlock reproduced (`40P01`) and eliminated via lock ordering.
+- **Data Engineering & Security:** Idempotent CLI ETL (`290` messy rows → `100` loaded, `190` reconciled rejects), `15` DQ rules (`100.00%` score), `4` RBAC roles + `10` RLS policies (`1.15 ms` vs `1.03 ms` superuser on `1M` ledger rows).
+- **Backup & Recovery:** `pg_dump -Fc` (`4.95 s`, `37 MB`), `pg_restore -j 4` (`2.91 s`, `100%` row-count match), `pg_basebackup` (`1.47 s`, `556 MB`), live WAL PITR **RTO `3.87 s`**, **RPO `<= 60 s`**.
+- **Automated Verification:** **`151` `pgTAP` assertions** across 10 files (`5 s` via `pg_prove`) + **`12` `pytest` integration tests** (`16.05 s` on throwaway `TEMPLATE` clones) + **`5/5` mutation checks caught**.
+
+---
+
+## Why This Project
+
+| Business Reality | PostgreSQL Engineering Skill Demonstrated |
 | --- | --- |
-| Products with expiry dates | Batch tracking, constraints, triggers |
-| Many stores, each with its own stock | Row-level security, partitioning |
-| Constant stock changes | 1M-row ledger, window functions |
-| Many customers ordering the same item | Locking, isolation levels, deadlocks |
-| Frequent price changes | SCD Type 2 history |
-| Nested categories | Recursive CTEs |
-| Daily sales reporting | Star schema, materialized views |
+| Thousands of SKUs with shelf-life expiry | Batch tracking, `CHECK` constraints, FEFO picking, `write_off_expired` `COMMIT` chunking |
+| 1 central warehouse + 20 dark stores | Monthly range partitioning + `core.ensure_partitions()`, Row-Level Security (`session_user`) |
+| Constant inventory mutations | `1,000,000`-row immutable ledger, trigger-synced `stock_levels`, window functions |
+| Concurrent checkouts for hot SKUs | Row-level `FOR UPDATE`, `SKIP LOCKED` picker queue, MVCC isolation demos, deadlock prevention |
+| Frequent supplier & MRP price revisions | SCD Type 2 (`core.product_prices` + `core.supplier_history`) with GiST exclusion constraints |
+| Arbitrary-depth product categories | Adjacency list + `WITH RECURSIVE` CTEs + BOM explosion with cycle guards |
+| Daily executive & category reporting | 3-fact dimensional star schema (`analytics`), `ROLLUP`/`CUBE`/`GROUPING SETS`, materialized views |
 
-## Tech stack
+---
 
-PostgreSQL 16 | pgAdmin | Docker Compose | Python (Faker, psycopg) | pgTAP | GitHub Actions
+## Architecture
 
-## Quick start
+```mermaid
+flowchart LR
+  CSV[Dirty CSV files] --> ETL[python/etl.py CLI] --> STG[(staging: all-TEXT + rejects)]
+  STG --> CORE[(core: OLTP + partitioned ledger)]
+  CORE --> AUD[(audit: change_log, DQ rules, ETL log)]
+  CORE --> STAR[(analytics: 5 dims + 3 fact tables)]
+  STAR --> RPT[Materialized views & Q01-Q92 library]
+  CORE --> WAL[Continuous WAL archive] --> PITR[Point-in-Time Recovery]
+  ROLES[RBAC + Warehouse RLS] -.-> CORE
+```
+
+Core 8-table OLTP backbone:
+
+```mermaid
+erDiagram
+    categories ||--o{ products : classifies
+    products ||--o{ product_prices : versions
+    products ||--o{ batches : lots
+    warehouses ||--o{ stock_levels : stores
+    batches ||--o{ stock_levels : tracks
+    warehouses ||--o{ stock_movements : ledger
+    orders ||--|{ order_items : contains
+    batches ||--o{ order_items : FEFO_allocates
+    purchase_orders ||--o{ grns : receives
+```
+
+---
+
+## Quick Start
+
+### Linux / macOS / WSL / CI (`Make`)
 
 ```bash
 git clone https://github.com/tanay4T/nexstock-postgres-inventory-db.git
 cd nexstock-postgres-inventory-db
-docker compose up -d
+cp .env.example .env
+pip install -r python/requirements.txt
+
+# Build container (Postgres 16 + pgTAP), schema, 1M-row seed (~51s), indexes, star schema & security
+make build SCALE=1.0     # ~104s full clean build + test; or SCALE=0.05 (~6.5s seed for fast CI)
+
+# Run 151 pgTAP assertions + 12 pytest integration/concurrency tests
+make test
 ```
 
-Then open pgAdmin at `http://localhost:5050` and register a server:
+### Windows PowerShell
 
-| Field | Value |
-| --- | --- |
-| Host | `db` |
-| Port | `5432` |
-| User | `nexstock` |
-| Password | `nexstock_dev` |
-
-Planned one-command workflow (added as the project progresses):
-
-```bash
-make build   # create schemas, tables, functions, triggers, views
-make seed    # generate and load ~1M rows
-make test    # run pgTAP tests
-make bench   # run benchmark queries
+```powershell
+Copy-Item .env.example .env
+pip install -r python\requirements.txt
+.\scripts\run_phase5.ps1 -Clean
 ```
 
-## Repository structure
+---
 
-```text
-nexstock-postgres-inventory-db/
-├── docker-compose.yml
-├── Makefile
-├── docs/                   # requirements, ERDs, data dictionary, ADRs, benchmark report
-├── sql/
-│   ├── 01_schema/          # tables, partitions
-│   ├── 02_constraints/
-│   ├── 03_functions/
-│   ├── 04_triggers/
-│   ├── 05_views/
-│   ├── 06_security/        # roles, grants, row-level security
-│   ├── 07_analytics/       # star schema
-│   ├── queries/            # query library by topic
-│   └── tests/              # pgTAP tests
-├── python/                 # data generator, ETL runner
-├── data/                   # raw messy CSV files
-└── .github/workflows/      # CI
-```
+## What's Inside
 
-## Database overview
+- [x] Normalized OLTP design (`UNF -> BCNF`) with [ER diagrams](docs/02_erd.md), [normalization notes](docs/03_normalization.md), and [20 ADRs](docs/adr/README.md)
+- [x] Monthly `RANGE (moved_at)` partitioned `1M`-row ledger + automated [`core.ensure_partitions()`](sql/01_schema/014_partition_maintenance.sql)
+- [x] **92 documented SQL queries** (`Q01`–`Q92`) indexed in [`sql/queries/README.md`](sql/queries/README.md)
+- [x] Live views, `WITH CHECK OPTION`, materialized views, hybrid FTS + `pg_trgm` + JSONB [`search_products()`](sql/03_functions/001_catalogue_inventory_fns.sql)
+- [x] Triggers, state machines, `SECURITY DEFINER` FEFO checkout, and chunked expiry write-offs
+- [x] 12 `EXPLAIN (ANALYZE, BUFFERS)` query speedups, MVCC isolation proof, deadlock fix, and `pgbench` load testing ([Benchmark Report](docs/benchmark_report.md))
+- [x] Idempotent CSV ETL CLI (`python/etl.py`), 15-rule DQ framework (`100.00%`), SQL injection demo, and SCD Type 2 history
+- [x] RBAC, warehouse RLS, PII masking ([Security Model](docs/security_model.md) & [Privilege Matrix](docs/privilege_matrix.md))
+- [x] 3-fact star schema (`fact_sales`, `fact_inventory_snapshot`, `fact_purchase_order_line`)
+- [x] Verified `pg_dump`, `pg_basebackup`, and WAL PITR drill ([Recovery Runbook](docs/runbooks/recovery_runbook.md))
+- [x] `151` `pgTAP` + `12` `pytest` automated tests, `5/5` mutation checks ([Test Report](docs/test_report.md)), and GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
 
-**Schemas:** `core` (operational data), `staging` (ETL landing area), `audit` (change history), `analytics` (star schema).
+---
 
-| Group | Tables |
-| --- | --- |
-| Catalogue | `categories`, `brands`, `products`, `product_prices`, `product_bundles` |
-| Supply | `suppliers`, `supplier_products`, `purchase_orders`, `purchase_order_items`, `grns`, `grn_items` |
-| Locations | `warehouses`, `stock_levels` |
-| Inventory | `batches`, `stock_movements`, `stock_transfers`, `stock_transfer_items`, `wastage_records`, `reorder_alerts` |
-| Sales | `customers`, `addresses`, `orders`, `order_items`, `payments`, `returns`, `return_items` |
-| Operations | `employees`, `delivery_riders` |
-| System | `audit_log`, `change_log`, `order_failures`, `etl_run_log`, `rejected_rows` |
+## Evidence
 
-## Target & verified data volume (`v0.2`)
-
-| Table | Target | Loaded (`v0.2`) |
-| --- | --- | --- |
-| `products` | 3,000 | 3,000 |
-| `warehouses` | 1 central + 20 dark stores | 21 (1 + 20) |
-| `customers` | 50,000 | 50,000 |
-| `orders` | 150,000 | 150,000 |
-| `order_items` | ~450,000 | 441,629 |
-| **`stock_movements`** | **~1,000,000** (partitioned by month) | **1,000,000** |
-| `purchase_orders` & `purchase_order_items` | ~20,000 | 13,716 (1,716 + 12,000) |
-
-## Phase 3 highlights (`v0.2`)
-
-- **Materialized view speedup:** Monthly revenue rollup drops from **460.67 ms** (base `orders` + `order_items` hash join & disk sort) to **4.27 ms** on `analytics.mv_daily_sales` (**~108x faster**). See [docs/benchmarks.md](docs/benchmarks.md).
-- **Hybrid product search (`core.search_products`):** Combines weighted `tsvector` + `websearch_to_tsquery` (`'amul milk'`, `'dairy -salted'`) with `pg_trgm` fuzzy matching (`'amull mik'`).
-- **Automated workflows:** `create_purchase_order` → `receive_goods` (5% tolerance check) → `place_order` / `try_place_order` (atomic FEFO + 2-day expiry exclusion) → `process_return`, synchronized via ledger triggers and `audit.change_log`.
-
-## Key business rules
-
-- Stock is tracked per warehouse, per product and per batch.
-- Stock can never go negative.
-- Every stock change creates a `stock_movements` row; quantities are never edited silently.
-- Sales follow FEFO (First-Expired-First-Out).
-- Selling price can never exceed MRP, and price history is preserved.
-- Purchase orders and customer orders follow strict state transitions.
-- A store manager can only see their own store's data.
-
-Full list: [docs/01_requirements.md](docs/01_requirements.md)
-
-## Features
-
-- [x] Normalized design (UNF to BCNF) with documented decisions
-- [x] Partitioned 1M-row transaction table with proven partition pruning
-- [x] 75+ documented queries (joins, CTEs, recursive CTEs, window functions, ROLLUP/CUBE)
-- [x] Views, materialized views, functions, procedures, triggers
-- [x] ACID transactions and concurrency demos (isolation levels, locks, deadlock)
-- [x] Index strategy with before/after `EXPLAIN ANALYZE` benchmarks
-- [x] Idempotent ETL with rejects table and run log
-- [x] SCD Type 2 price and supplier history
-- [x] RBAC and row-level security
-- [x] Star schema and OLAP queries
-- [x] Backup, restore and point-in-time recovery runbook
-- [ ] pgTAP test suite running in CI
-
-## Progress
-
-| Phase | Days | Status |
-| --- | --- | --- |
-| 1. Design | 1–3 | Done |
-| 2. Build | 4–8 | Done (`v0.1` — 1M rows, queries 1–40) |
-| 3. Advanced SQL | 9–15 | Done (`v0.2` — automation, E2E workflow, queries 41–75) |
-| 4. Performance and concurrency | 16–20 | Done (`v0.3` — benchmarks, concurrency, `pgbench`) |
-| 5. Data engineering and security | 21–26 | Done (`v0.4` — ETL, DQ, SCD2, RBAC/RLS, star schema, PITR) |
-| 6. Testing and finalization | 27–30 | Not started |
-
-## Business questions answered
-
-The query library is organised around 20 business questions, for example:
-
-- Which products are below reorder level in each store?
-- Which batches expire in the next 7 days?
-- What are the top 10 products by revenue per store per month?
-- Which suppliers deliver late, and by how many days?
-- What was a product's price on a given past date?
-
-## Documentation
-
-- [Requirements and business rules](docs/01_requirements.md)
-- [ER diagrams (conceptual and logical)](docs/02_erd.md)
-- [Normalization walkthrough (UNF to BCNF + 4NF/5NF)](docs/03_normalization.md)
-- [Physical design & Data Dictionary v1](docs/04_data_dictionary.md)
-- [Auto-generated Data Dictionary](docs/data_dictionary.md)
-- [Architecture Decision Records (ADRs)](docs/05_adrs.md)
-- [DML, DCL, Joins & Subqueries (Q01–Q25)](sql/queries/01_dml_dcl_joins.sql)
-- [Aggregations, Filtering & OLAP (Q26–Q40)](sql/queries/02_aggregation_olap.sql)
-- [CTEs, Recursive CTEs & BOM (Q41–Q48)](sql/queries/03_ctes_recursive_bom.sql)
-- [Window Functions & ABC Pareto (Q49–Q60)](sql/queries/04_window_functions.sql)
-- [Advanced Business & Executive Queries (Q61–Q75)](sql/queries/05_advanced_business_queries.sql)
-- [Benchmark report (Phase 3 MV & search)](docs/benchmarks.md)
-- [Phase 4 Index Strategy](docs/index_strategy.md)
-- [Phase 4 Optimization & Pruning Log](docs/optimization_log.md)
-- [Phase 4 Master Benchmark & Concurrency Report](docs/benchmark_report.md)
-- [SCD Type 2 & Data Quality Queries (Q76–Q80)](sql/queries/06_scd2_dq_queries.sql)
-- [OLAP Star Schema Queries (Q81–Q92)](sql/queries/07_olap_star_queries.sql)
-- [Security & Access Control Model](docs/security_model.md)
-- [Privilege Matrix & RLS Policies](docs/privilege_matrix.md)
-- [Backup, Restore & PITR Recovery Runbook](docs/runbooks/recovery_runbook.md)
-
-### `pgbench` Throughput & Latency (`v0.3`)
+### Performance (`EXPLAIN ANALYZE` & `pgbench`)
 
 ![pgbench TPS and Latency Chart](docs/bench/pgbench_tps_latency.png)
 
-### Phase 5 Evidence (`v0.4`)
+| Workload | Before (ms) | After (ms) | Speedup | Technique |
+| --- | --- | --- | --- | --- |
+| Customer lookup by `lower(email)` (`P08`) | `9.08` | **`0.01`** | `908.0x` | Expression B-tree index |
+| Open picker queue `PLACED`/`PACKED` (`P05`) | `8.74` | **`0.01`** | `874.0x` | Partial index (`16 kB`) |
+| Order line items (`P04`) | `7.33` | **`0.01`** | `733.0x` | FK index |
+| 30d partitioned ledger scan (`P02`) | `4.89` | **`0.01`** | `489.0x` | Composite `(warehouse_id, product_id, moved_at DESC)` |
+| Monthly revenue trend (`Q37`) | `460.67` | **`4.27`** | `108.0x` | Materialized view (`mv_daily_sales`) |
+| L1 category-store monthly revenue (`analytics`) | `662.19` | **`93.22`** / **`0.20`** | `7.1x` / `3311x` | Star schema `fact_sales` / `mv_star_monthly_cat_sales` |
 
-- **Idempotent ETL (`python/etl.py`):** Loads `data/raw/products_dirty.csv` (`290` rows → `100` valid loaded, `190` rejected matching the manifest oracle); rerun with `--force` produces `inserted=0, updated=0, unchanged=100`, and 3 edited names yield `updated=3, unchanged=97`.
-- **Data Quality (`audit.v_dq_score`):** 15 rules across 6 dimensions scoring **`100.00%`** across all 9 monitored `core` tables (dropping to `99.97%` on `core.customers` when 20 bad rows are injected in rollback test).
-- **RBAC & RLS:** 4 group roles (`nx_admin`, `nx_analyst`, `nx_warehouse_clerk`, `nx_readonly`), 10 RLS policies (`1.15 ms` vs `1.03 ms` superuser on 1M-row ledger), and `analytics.v_customers_masked` PII masking.
-- **Star Schema (`analytics`):** `fact_sales` (`441,410` delivered rows) reconciles to the exact rupee (`91,139,246.02 INR`) with OLTP and accelerates monthly L1-category/store aggregation from **`662.19 ms`** (OLTP) to **`93.22 ms`** (star) and **`0.20 ms`** (star MV).
+Full results, buffer counts, trade-offs, and `100x` scale architecture: [docs/benchmark_report.md](docs/benchmark_report.md).
 
-```mermaid
-erDiagram
-    dim_date ||--o{ fact_sales : date_key
-    dim_product ||--o{ fact_sales : product_key
-    dim_warehouse ||--o{ fact_sales : warehouse_key
-    dim_customer ||--o{ fact_sales : customer_key
-    dim_warehouse ||--o{ fact_inventory_snapshot : warehouse_key
-    dim_product ||--o{ fact_inventory_snapshot : product_key
-    dim_date ||--o{ fact_inventory_snapshot : date_key
-    dim_supplier ||--o{ fact_purchase_order_line : supplier_key
-    dim_warehouse ||--o{ fact_purchase_order_line : warehouse_key
-    dim_product ||--o{ fact_purchase_order_line : product_key
-```
+### Test Pyramid & Mutation Testing
 
-| Recovery Metric | Measured (`v0.4`) |
+| Layer | Runner | Count | Result |
+| --- | --- | --- | --- |
+| Unit, constraints, triggers, workflows, state machines, RLS, ETL, SCD2, plans | `pg_prove` (`sql/tests/pgtap/*.sql`) | `145` | **PASS** |
+| Read-only ledger, partition & star reconciliation | `pg_prove` (`sql/tests/data/10_reconciliation.sql`) | `6` | **PASS** |
+| CLI ETL, DQ, injection, `COMMIT` procedures, 40-thread oversell, `SKIP LOCKED` | `pytest` (`python/tests/*.py`) | `12` | **PASS** |
+| Mutation suite (`chk_product_prices_le_mrp`, negative trigger, FEFO sort, RLS, `search_path`) | `pg_prove` on `scratch` clones | `5/5` | **CAUGHT** |
+
+See [docs/test_report.md](docs/test_report.md) and [docs/test_traceability.md](docs/test_traceability.md).
+
+### Recovery & Backup (`v0.4` Drill)
+
+| Metric | Measured Result |
 | --- | --- |
-| Logical dump (`pg_dump -Fc`) | `4.95 s` (`37 MB`) |
-| Logical restore (`pg_restore -j 4`) | `2.91 s` (100% row-count match) |
-| Physical base backup (`pg_basebackup`) | `1.47 s` (`556 MB`, `pg_verifybackup` OK) |
-| **PITR RTO** (start → promoted & writable) | **`3.87 s`** |
+| Logical backup (`pg_dump -Fc -Z 6`) | `4.95 s` (`37 MB`) |
+| Parallel logical restore (`pg_restore -j 4`) | `2.91 s` (`100%` row-count & policy match) |
+| Physical base backup (`pg_basebackup` + `pg_verifybackup`) | `1.47 s` (`556 MB`) |
+| **PITR RTO** (container start → promoted & writable) | **`3.87 s`** |
 | **PITR RPO** (`archive_timeout = 60`) | **`<= 60 s`** |
 
-## Lessons learned
+---
 
-To be completed at the end of the project.
+## Documentation Index
+
+- **Design:** [Requirements](docs/01_requirements.md) | [ERDs](docs/02_erd.md) | [Normalization](docs/03_normalization.md) | [ADRs Index](docs/adr/README.md) ([All ADRs](docs/05_adrs.md))
+- **Dictionaries & Catalogs:** [Auto-Generated Data Dictionary](docs/data_dictionary.md) | [Query Library Index (Q01–Q92)](sql/queries/README.md)
+- **Performance & Quality:** [Benchmark Report](docs/benchmark_report.md) | [Index Strategy](docs/index_strategy.md) | [Optimization Log](docs/optimization_log.md) | [Test & Mutation Report](docs/test_report.md)
+- **Security & Operations:** [Security Model](docs/security_model.md) | [Privilege Matrix](docs/privilege_matrix.md) | [Recovery Runbook](docs/runbooks/recovery_runbook.md) | [Problem Log](docs/problem_log.md) | [Lessons Learned](docs/lessons_learned.md)
+
+---
+
+## Limitations
+
+1. **Synthetic dataset:** Generated via seeded NumPy Zipfian/Pareto distributions and Faker (`seed=42`), not real customer traffic.
+2. **Single-node Docker VM:** Entire `378 MB` database fits inside `shared_buffers` (`512 MB`) + OS page cache, so warm runs see `shared_hit` rather than cold NVMe I/O.
+3. **Simplified quick-commerce model:** Delivery routing, dynamic surge pricing, and payment-gateway webhooks are omitted to keep focus on core inventory and SQL engineering.
+4. **Local-only PITR archive:** WAL files archive to a local Docker volume rather than off-host S3/GCS object storage via `pgBackRest`.
 
 ## Author
 
-**Tanay Sawant** | [LinkedIn](<your-linkedin-url>) | [GitHub](https://github.com/tanay4T)
+**Tanay Sawant** | [GitHub](https://github.com/tanay4T)
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).

@@ -1,0 +1,9 @@
+# Lessons Learned
+
+Five concrete engineering lessons drawn directly from building and testing NexStock (see [problem_log.md](problem_log.md) for full root-cause notes):
+
+1. **Derive caches from an immutable ledger, never the reverse.** Generating `stock_movements` from business events and computing `stock_levels` via `GROUP BY` kept 1,000,000 rows 100% consistent. Attaching triggers *after* bulk `COPY` (`post-seed`) avoids double-counting and preserves bulk-load speed (`44.4s` for 1M rows at full scale, `6.5s` at CI scale `0.05`).
+2. **Test your tests with real mutations.** Running the 5 mutation checks exposed two silent weaknesses in our first test draft: an overlapping timestamp caused `23P01` to mask `chk_product_prices_le_mrp`, and an empty Delhi fixture warehouse prevented `wh_b` from catching disabled RLS via data leak. Mutation testing turned assumptions into proven assertions.
+3. **Measure both read speed and write cost before adding indexes.** Secondary indexes lifted `pgbench` throughput `9.1x`–`25.1x` (`1,705`–`5,032 TPS`), but 4 extra B-tree indexes slowed 100k `stock_movements` inserts by `5.25x` (`91.7 ms` → `481.4 ms`). Loading before indexing and checking `pg_stat_user_indexes` avoids bloat.
+4. **Database security must look past `current_user`.** Inside `SECURITY DEFINER` workflow functions (`place_order`, `receive_goods`), `current_user` becomes the function owner; using `session_user` in `core.visible_warehouses()` plus `SET search_path = core, pg_temp` and `security_invoker = true` views closes privilege escalation paths cleanly.
+5. **Automate partition horizons and cross-platform line endings early.** Hardcoded 2026 partitions would silently spill rows into `stock_movements_default` starting 2027, and CRLF scripts break Linux containers. `core.ensure_partitions()` + UTC database timezone + `.gitattributes` make clean-room CI reproducible regardless of host OS or calendar year.
