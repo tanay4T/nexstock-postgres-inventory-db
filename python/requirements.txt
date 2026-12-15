@@ -2,5 +2,5 @@ psycopg[binary]>=3.1
 pytest>=8.0.0
 python-dotenv>=1.0.0
 numpy>=1.26.0
-faker>=30.0.0
+faker>=40.69.0
 matplotlib>=3.8.0
